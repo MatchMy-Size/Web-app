@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.matchmysize.identity.infrastructure.AppUserRepository;
 import com.matchmysize.identity.infrastructure.AppUserRepository.AppUser;
 import com.matchmysize.seller.infrastructure.SellerRepository;
+import com.matchmysize.seller.infrastructure.SellerRepository.ChartCategory;
 import com.matchmysize.seller.infrastructure.SellerRepository.PersistedSize;
 import com.matchmysize.shared.api.ApiException;
 import com.matchmysize.shared.config.JsonMaps;
@@ -49,7 +50,9 @@ public class SellerService {
         String subcategory,
         String unit,
         String measurementBasis,
-        List<SizeInput> sizes
+        List<SizeInput> sizes,
+        UUID customCategoryId,
+        String newCategoryName
     ) {}
     public record SizeResponse(
         String catalogId,
@@ -69,7 +72,8 @@ public class SellerService {
         String measurementBasis,
         List<String> measurementKeys,
         List<String> primaryMeasurementKeys,
-        List<SizeResponse> sizes
+        List<SizeResponse> sizes,
+        ChartCategory customCategory
     ) {}
 
     private record MeasurementSpec(List<String> keys, List<String> primaryKeys) {}
@@ -149,6 +153,12 @@ public class SellerService {
         return grouped.values().stream().map(this::chartResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ChartCategory> chartCategories(AppUser appUser) {
+        requireSeller(appUser);
+        return sellers.findChartCategories(appUser.id());
+    }
+
     @Transactional
     public SizeChartResponse createCategory(AppUser appUser, SaveChartCommand command) {
         requireSeller(appUser);
@@ -175,15 +185,47 @@ public class SellerService {
         }
     }
 
+    private ChartCategory resolveNewChartCategory(AppUser appUser, SaveChartCommand command, String department, String template) {
+        if (command.customCategoryId() != null) {
+            if (command.newCategoryName() != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_category_selection", "Select an existing category or enter a new category name.");
+            }
+            return sellers.findChartCategory(appUser.id(), command.customCategoryId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "chart_category_not_found", "Clothing category not found."));
+        }
+        if (command.newCategoryName() == null) return null;
+
+        var name = requiredText(command.newCategoryName(), "Enter a name for the new clothing category.")
+            .replaceAll("\\s+", " ");
+        if (name.length() > 80) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "category_name_too_long", "Category names must be at most 80 characters.");
+        }
+        var category = new ChartCategory(UUID.randomUUID(), department, name, template);
+        if (!sellers.insertChartCategory(appUser.id(), category)) {
+            throw new ApiException(HttpStatus.CONFLICT, "category_name_taken", "That category already exists for this department. Select it from your categories.");
+        }
+        return category;
+    }
+
     private void saveChart(AppUser appUser, UUID chartId, SaveChartCommand command, boolean updating) {
         var department = normalizeDepartment(command.department());
         var mainCategory = normalizeCategory(command.mainCategory());
         var spec = SPECS.get(department + ":" + mainCategory);
-        if (spec == null) {
+        if (spec == null || (command.newCategoryName() != null && !CATEGORIES.contains(categoryToken(command.mainCategory())))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "unsupported_category", "That category is not supported for the selected department.");
         }
         if (command.sizes() == null || command.sizes().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "sizes_required", "Add at least one size row.");
+        }
+        if (updating && (command.customCategoryId() != null || command.newCategoryName() != null)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chart_category_locked", "The clothing category of an existing chart cannot be changed.");
+        }
+        var customCategory = updating
+            ? sellers.findCategoryForChart(appUser.id(), chartId).orElse(null)
+            : resolveNewChartCategory(appUser, command, department, mainCategory);
+        if (customCategory != null &&
+            (!department.equals(customCategory.department()) || !mainCategory.equals(customCategory.measurementTemplate()))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chart_category_mismatch", "Select the department and garment template for this category.");
         }
         var inputUnit = MeasurementUnits.usesInches(command.unit()) ? "in" : "cm";
         var basis = "GARMENT".equalsIgnoreCase(command.measurementBasis()) ? "GARMENT" : "BODY";
@@ -251,7 +293,8 @@ public class SellerService {
                 sizeLabel,
                 size.sizeKey() == null ? BigDecimal.valueOf(index + 1L) : size.sizeKey(),
                 average,
-                raw
+                raw,
+                customCategory == null ? null : customCategory.id()
             );
             if (requestedId != null && existingIds.contains(requestedId)) {
                 if (sellers.updateSize(appUser.id(), persisted) == 0) {
@@ -305,7 +348,8 @@ public class SellerService {
                 row.sizeKey(),
                 row.averagePoint(),
                 jsonMaps.asMap(row.rawData().get("measurements"))
-            )).toList()
+            )).toList(),
+            first.customCategory()
         );
     }
 
@@ -351,11 +395,15 @@ public class SellerService {
     }
 
     private String normalizeCategory(String value) {
+        var token = categoryToken(value);
+        return CATEGORIES.contains(token) ? token : "shirt";
+    }
+
+    private String categoryToken(String value) {
         var token = value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
         if (token.equals("teeshirt")) token = "tshirt";
         if (token.equals("trousers") || token.equals("pants")) token = "trouser";
         if (token.equals("shorts")) token = "short";
-        if (!CATEGORIES.contains(token)) token = "shirt";
         return token;
     }
 
