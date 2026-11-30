@@ -9,6 +9,7 @@ import com.matchmysize.identity.application.IdentityService;
 import com.matchmysize.seller.application.SellerService;
 import com.matchmysize.seller.application.SellerService.SaveChartCommand;
 import com.matchmysize.seller.application.SellerService.SizeInput;
+import com.matchmysize.seller.infrastructure.SellerRepository.ChartCategory;
 import com.matchmysize.shared.api.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -56,7 +57,9 @@ public class SellerController {
         @Size(max = 160) String subcategory,
         @NotBlank String unit,
         @NotBlank String measurementBasis,
-        @NotEmpty List<@Valid SizeRowRequest> sizes
+        @NotEmpty List<@Valid SizeRowRequest> sizes,
+        UUID customCategoryId,
+        @Size(max = 80) String newCategoryName
     ) {}
 
     private final IdentityService identities;
@@ -97,6 +100,11 @@ public class SellerController {
     @GetMapping("/categories")
     ApiResponse<List<SellerService.SizeChartResponse>> categories(@AuthenticationPrincipal Jwt jwt) {
         return ApiResponse.success(sellers.categories(identities.currentUser(jwt)));
+    }
+
+    @GetMapping("/chart-categories")
+    ApiResponse<List<ChartCategory>> chartCategories(@AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.success(sellers.chartCategories(identities.currentUser(jwt)));
     }
 
     @PostMapping("/categories")
@@ -145,7 +153,9 @@ public class SellerController {
                 size.sizeSystem(),
                 size.sizeKey(),
                 size.measurements()
-            )).toList()
+            )).toList(),
+            request.customCategoryId(),
+            request.newCategoryName()
         );
     }
 }
