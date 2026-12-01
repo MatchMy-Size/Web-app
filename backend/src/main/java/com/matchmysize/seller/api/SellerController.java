@@ -61,7 +61,6 @@ public class SellerController {
         @NotEmpty List<@Valid SizeRowRequest> sizes,
         UUID customCategoryId,
         @Size(max = 80) String newCategoryName,
-        @Size(max = 300) String publicCategoryName,
         @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}|neck|chest|bust|shoulder|sleeve|length|waist|hip|thigh|inseam|outseam") String, @NotBlank @Size(max = 60) String> customMeasurements
     ) {}
 
@@ -159,7 +158,6 @@ public class SellerController {
             )).toList(),
             request.customCategoryId(),
             request.newCategoryName(),
-            request.publicCategoryName(),
             request.customMeasurements()
         );
     }

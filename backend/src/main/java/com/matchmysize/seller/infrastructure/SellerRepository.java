@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class SellerRepository {
-    public record ChartCategory(UUID id, String department, String name, String publicName) {}
+    public record ChartCategory(UUID id, String department, String name) {}
 
     public record DashboardStats(long categoryCount, long sizeCount) {}
 
@@ -77,7 +77,7 @@ public class SellerRepository {
                        gender, category, clothing_type, subcategory, size_label,
                        size_key, unit, average_point, raw_data::text as raw_json,
                        custom.id as custom_id, custom.name as custom_name,
-                       custom.department as custom_department, custom.public_name
+                       custom.department as custom_department
                   from brand_size_measurements catalog
                   left join seller_chart_categories custom
                     on custom.seller_app_user_id = catalog.seller_app_user_id
@@ -107,8 +107,7 @@ public class SellerRepository {
                 rs.getObject("custom_id", UUID.class) == null ? null : new ChartCategory(
                     rs.getObject("custom_id", UUID.class),
                     rs.getString("custom_department"),
-                    rs.getString("custom_name"),
-                    rs.getString("public_name")
+                    rs.getString("custom_name")
                 )
             ))
             .list();
@@ -116,7 +115,7 @@ public class SellerRepository {
 
     public List<ChartCategory> findChartCategories(long sellerAppUserId) {
         return jdbc.sql("""
-                select id, department, name, public_name
+                select id, department, name
                   from seller_chart_categories
                  where seller_app_user_id = :sellerAppUserId
                  order by lower(name)
@@ -128,7 +127,7 @@ public class SellerRepository {
 
     public Optional<ChartCategory> findChartCategory(long sellerAppUserId, UUID categoryId) {
         return jdbc.sql("""
-                select id, department, name, public_name
+                select id, department, name
                   from seller_chart_categories
                  where seller_app_user_id = :sellerAppUserId and id = :categoryId
                 """)
@@ -140,7 +139,7 @@ public class SellerRepository {
 
     public Optional<ChartCategory> findCategoryForChart(long sellerAppUserId, UUID chartId) {
         return jdbc.sql("""
-                select distinct custom.id, custom.department, custom.name, custom.public_name
+                select distinct custom.id, custom.department, custom.name
                   from brand_size_measurements catalog
                   join seller_chart_categories custom
                     on custom.seller_app_user_id = catalog.seller_app_user_id
@@ -155,15 +154,14 @@ public class SellerRepository {
 
     public boolean insertChartCategory(long sellerAppUserId, ChartCategory category) {
         return jdbc.sql("""
-                insert into seller_chart_categories (id, seller_app_user_id, department, name, public_name)
-                values (:id, :sellerAppUserId, :department, :name, :publicName)
+                insert into seller_chart_categories (id, seller_app_user_id, department, name)
+                values (:id, :sellerAppUserId, :department, :name)
                 on conflict (seller_app_user_id, department, lower(name)) do nothing
                 """)
             .param("id", category.id())
             .param("sellerAppUserId", sellerAppUserId)
             .param("department", category.department())
             .param("name", category.name())
-            .param("publicName", category.publicName())
             .update() == 1;
     }
 

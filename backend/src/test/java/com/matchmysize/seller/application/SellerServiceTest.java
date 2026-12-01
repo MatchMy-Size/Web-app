@@ -63,7 +63,7 @@ class SellerServiceTest {
         var result = service.createCategory(seller, new SellerService.SaveChartCommand(
             "MEN", "shirt", null, "in", "BODY",
             List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("neck", "16.5", armhole, "10"))),
-            null, null, null, Map.of(armhole, "Armhole")
+            null, null, Map.of(armhole, "Armhole")
         ));
 
         var captured = ArgumentCaptor.forClass(PersistedSize.class);
@@ -102,7 +102,7 @@ class SellerServiceTest {
         var created = service.createCategory(seller, new SellerService.SaveChartCommand(
             "WOMEN", "dress", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(null, " 10 ", " " + system.toLowerCase(java.util.Locale.ROOT) + " ", BigDecimal.ONE, Map.of("bust", 90))),
-            null, null, null, null
+            null, null, null
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -121,7 +121,7 @@ class SellerServiceTest {
         var edited = service.updateCategory(seller, created.id(), new SellerService.SaveChartCommand(
             "WOMEN", "dress", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, savedSize.sizeLabel(), savedSize.sizeSystem(), BigDecimal.ONE, Map.of("bust", 92))),
-            null, null, null, null
+            null, null, null
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -132,7 +132,7 @@ class SellerServiceTest {
         var withoutSystem = service.updateCategory(seller, created.id(), new SellerService.SaveChartCommand(
             "WOMEN", "dress", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, "M", " ", BigDecimal.ONE, Map.of("bust", 92))),
-            null, null, null, null
+            null, null, null
         ));
         assertThat(stored.get().sizeLabel()).isEqualTo("M");
         assertThat(stored.get().rawData()).containsEntry("sizeLabels", "M");
@@ -140,7 +140,7 @@ class SellerServiceTest {
     }
 
     @Test
-    void createsPrivateCategoryAndKeepsItsNameOutOfCustomerCatalogData() {
+    void usesTheSellerCategoryNameInTheCustomerCatalog() {
         var seller = seller();
         var category = new AtomicReference<ChartCategory>();
         var stored = new AtomicReference<PersistedSize>();
@@ -166,16 +166,15 @@ class SellerServiceTest {
         var result = service.createCategory(seller, new SellerService.SaveChartCommand(
             "MEN", null, "Relaxed", "cm", "BODY",
             List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("chest", 96, "length", 65))),
-            null, "  Oversized  tees ", "Polo shirt", Map.of("chest", "Chest")
+            null, "  Oversized  tees ", Map.of("chest", "Chest")
         ));
 
         assertThat(result.customCategory().name()).isEqualTo("Oversized tees");
         assertThat(stored.get().customCategoryId()).isEqualTo(result.customCategory().id());
         assertThat(stored.get().rawData())
             .containsEntry("clothingType", "custom:" + result.customCategory().id())
-            .containsEntry("garmentName", "Polo shirt")
-            .containsEntry("primaryMeasurementKeys", List.of("chest"))
-            .doesNotContainValue("Oversized tees");
+            .containsEntry("garmentName", "Oversized tees")
+            .containsEntry("primaryMeasurementKeys", List.of("chest"));
         assertThat(result.sizes().getFirst().measurements()).containsOnlyKeys("chest");
     }
 
@@ -188,7 +187,7 @@ class SellerServiceTest {
         assertThatThrownBy(() -> service.createCategory(seller, new SellerService.SaveChartCommand(
             "MEN", "tshirt", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("chest", 96))),
-            categoryId, null, null, null
+            categoryId, null, null
         ))).isInstanceOf(ApiException.class).hasMessage("Clothing category not found.");
 
         verify(repository).findChartCategory(seller.id(), categoryId);

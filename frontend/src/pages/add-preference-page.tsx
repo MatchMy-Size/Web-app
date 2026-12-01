@@ -28,7 +28,6 @@ import {
 import { convertMeasurementRecord, type MeasurementUnit } from '@/lib/measurement-units';
 import {
   buildFallbackOptions,
-  extractMeasurementProfiles,
   prefillMeasurements,
   type CustomerMeasurementProfile,
 } from '@/lib/recommendation-view';
@@ -1215,7 +1214,7 @@ export function AddPreferencePage() {
   const { brandCount } = useCatalogSummary();
   const { selectedSubject, profilesLoading } = useProfileSubject();
   const [searchParams] = useSearchParams();
-  const { profile, brandRows } = useRecommendationData(user?.uid);
+  const { profile, brandRows, measurementProfiles } = useRecommendationData(user?.uid);
 
   const initialProfileKey = searchParams.get('profileKey');
   const isEditRequest = !!initialProfileKey;
@@ -1237,10 +1236,6 @@ export function AddPreferencePage() {
   const [hydratedEditKey, setHydratedEditKey] = useState<string | null>(null);
   const [unit, setUnit] = useState<MeasurementUnit>('cm');
 
-  const measurementProfiles = useMemo(
-    () => (profile ? extractMeasurementProfiles(profile) : []),
-    [profile]
-  );
   const editingProfile = useMemo<CustomerMeasurementProfile | null>(() => {
     if (!initialProfileKey) return null;
     return measurementProfiles.find(e => e.profileKey === initialProfileKey) ?? null;

@@ -53,7 +53,6 @@ public class SellerService {
         List<SizeInput> sizes,
         UUID customCategoryId,
         String newCategoryName,
-        String publicCategoryName,
         Map<String, String> customMeasurements
     ) {}
     public record SizeResponse(
@@ -203,8 +202,7 @@ public class SellerService {
         if (name.length() > 80) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "category_name_too_long", "Category names must be at most 80 characters.");
         }
-        var publicName = requiredText(command.publicCategoryName(), "Enter a customer-facing garment name.");
-        var category = new ChartCategory(UUID.randomUUID(), department, name, publicName);
+        var category = new ChartCategory(UUID.randomUUID(), department, name);
         if (!sellers.insertChartCategory(appUser.id(), category)) {
             throw new ApiException(HttpStatus.CONFLICT, "category_name_taken", "That category already exists for this department. Select it from your categories.");
         }
@@ -315,7 +313,7 @@ public class SellerService {
             raw.put("primaryMeasurementKeys", spec.primaryKeys());
             raw.put("measurementBasis", basis);
             if (customCategory != null) {
-                raw.put("garmentName", customCategory.publicName());
+                raw.put("garmentName", customCategory.name());
                 raw.put("measurementDisplayNames", customLabels);
             } else if (!customLabels.isEmpty()) {
                 raw.put("customMeasurementLabels", customLabels);

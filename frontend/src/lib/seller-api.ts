@@ -36,7 +36,6 @@ export type SellerChartCategory = {
   id: string;
   department: SellerDepartment;
   name: string;
-  publicName: string;
 };
 
 export type SellerSizeChart = {
@@ -59,7 +58,6 @@ export type SaveSellerSizeChart = {
   mainCategory?: string;
   customCategoryId?: string;
   newCategoryName?: string;
-  publicCategoryName?: string;
   customMeasurements?: Record<string, string>;
   subcategory?: string;
   unit: 'cm' | 'in';

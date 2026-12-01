@@ -146,7 +146,6 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const [department, setDepartment] = useState<Department>(initialDepartment);
   const [category, setCategory] = useState(chart?.customCategory?.id ?? initialCategory);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [publicCategoryName, setPublicCategoryName] = useState('');
   const [subcategory, setSubcategory] = useState(chart?.subcategory || '');
   const [unit, setUnit] = useState<Unit>('cm');
   const [basis, setBasis] = useState<'BODY' | 'GARMENT'>(chart?.measurementBasis || 'BODY');
@@ -244,7 +243,6 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
       department, mainCategory: isCustomCategory ? undefined : category, subcategory: subcategory.trim(), unit, measurementBasis: basis,
       customCategoryId: chart ? undefined : selectedCategory?.id,
       newCategoryName: creatingCategory ? newCategoryName.trim() : undefined,
-      publicCategoryName: creatingCategory ? publicCategoryName.trim() : undefined,
       customMeasurements,
       sizes: rows.map((row, index) => ({ catalogId: row.catalogId, sizeLabel: row.sizeLabel.trim(), sizeSystem: row.sizeSystem.trim().toUpperCase(), sizeKey: index + 1, measurements: Object.fromEntries(Object.entries(row.measurements).filter(([, value]) => value !== '' && Number(value) > 0).map(([key, value]) => [key, Number(value)])) })),
     };
@@ -275,17 +273,12 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
                   </select>
                 )}
               </label>
-              {creatingCategory && <>
-                <label>
-                  <span>New category name</span>
+              {creatingCategory && (
+                <label className="seller-grid-wide">
+                  <span>New category name <small>Shown to customers</small></span>
                   <input value={newCategoryName} maxLength={80} onChange={event => setNewCategoryName(event.target.value)} placeholder="e.g. Oversized tees" required />
                 </label>
-                <label>
-                  <span>Customer-facing garment name</span>
-                  <input value={publicCategoryName} maxLength={300} onChange={event => setPublicCategoryName(event.target.value)} placeholder="e.g. Polo shirt" required />
-                </label>
-                <p className="seller-grid-wide seller-size-system-help">Customers see the garment name. Add the measurements this category needs below.</p>
-              </>}
+              )}
               <label>
                 <span>Fit / product line <small>Shown to customers</small></span>
                 <input
