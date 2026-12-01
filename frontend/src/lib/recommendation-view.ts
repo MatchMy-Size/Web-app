@@ -4,7 +4,7 @@ import {
   type ClothingChoice,
   type ClothingOption,
 } from '@/lib/measurement';
-import type { BrandRecommendation, RecommendationStatus } from '@/lib/size-recommendation';
+import type { BrandFitGroup, BrandRecommendation, RecommendationStatus } from '@/lib/size-recommendation';
 import type { SellerPublicProfile } from '@/lib/seller-public-profile';
 
 export type CustomerProfileData = {
@@ -42,6 +42,7 @@ export type RecommendationSection = {
   choice: ClothingChoice | null;
   label: string;
   recommendations: BrandRecommendation[];
+  brands: BrandFitGroup[];
   status: RecommendationStatus;
 };
 

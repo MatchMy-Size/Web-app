@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '@/context/auth-context';
 import rulerIcon from '@/assets/images/ruler.png';
@@ -11,7 +11,7 @@ import {
 } from '@/lib/fit-feedback';
 import { getClothingTemplate, normalizeGender } from '@/lib/measurement';
 import { resolveBrandDisplay, type EnrichedRecommendation } from '@/lib/recommendation-view';
-import type { BrandRecommendation } from '@/lib/size-recommendation';
+import type { BrandFitGroup, BrandRecommendation } from '@/lib/size-recommendation';
 import { getCategoryBadge, useRecommendationData } from '@/lib/use-recommendation-data';
 
 /* ─────────────────────────────────────────────
@@ -581,6 +581,11 @@ const CSS = `
     flex-direction: column;
     min-height: 160px;
   }
+  .hp-brand-card { cursor: default; }
+  .hp-card-fit-picker { display: grid; gap: 5px; font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+  .hp-card-fit-picker select { width: 100%; min-height: 40px; border: 1px solid var(--mist); padding: 5px 8px; border-radius: 8px; background: var(--white); color: var(--ink); }
+  button.hp-card-action { font-family: inherit; cursor: pointer; }
+  button.hp-card-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   .hp-card-brand { font-size: 11px; font-weight: 700; color: var(--ash); letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 4px; }
   .hp-card-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 6px; line-height: 1.35; }
   .hp-card-sub { font-size: 12px; color: var(--ash); margin-bottom: 12px; }
@@ -1448,13 +1453,6 @@ function prettifyBrandName(value: string) {
   }
   return trimmed;
 }
-function combineBrandAndProduct(brand: string, title: string) {
-  const cleanBrand = prettifyBrandName(brand);
-  const cleanTitle = title.trim();
-  if (!cleanBrand) return cleanTitle;
-  if (!cleanTitle || cleanTitle.toLowerCase().startsWith(cleanBrand.toLowerCase())) return cleanTitle || cleanBrand;
-  return `${cleanBrand} ${cleanTitle}`;
-}
 function normalizeMeasurementKeyForPrompt(key: string) {
   return key.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
@@ -1503,52 +1501,62 @@ function getRecommendationEmptyState(
 /* ─────────────────────────────────────────────
    Product card
 ───────────────────────────────────────────── */
-function ProductCard({ card, onOpen }: { card: EnrichedRecommendation; onOpen: () => void }) {
-  const cls = getScoreClass(card);
-  const measurementUnavailable = !isRecommendationAvailable(card);
-  const unavailableMeasurements = formatMeasurementKeys(card.unavailablePrimaryMeasurementKeys);
-  const image = card.imageUrl || card.seller?.photoURL || null;
-  const primaryLabel = combineBrandAndProduct(card.brandDisplay, card.title);
-  const visibleSubCategory =
-    card.subCategory?.trim() && card.subCategory.trim().toLowerCase() !== card.title.trim().toLowerCase()
-      ? card.subCategory.trim()
-      : null;
+type CustomerBrandCard = Omit<BrandFitGroup, 'fits'> & {
+  brandDisplay: string;
+  fits: { id: string; label: string; recommendation: EnrichedRecommendation | null }[];
+};
+
+function ProductCard({ brand, onOpen }: { brand: CustomerBrandCard; onOpen: (card: EnrichedRecommendation) => void }) {
+  const [selectedFit, setSelectedFit] = useState('');
+  const multiple = brand.fits.length > 1;
+  const fit = multiple ? brand.fits.find(option => option.id === selectedFit) : brand.fits[0];
+  const card = fit?.recommendation;
+  const cls = card ? getScoreClass(card) : '';
+  const measurementUnavailable = card?.availability === 'primary-measurement-unavailable';
+  const image = card?.imageUrl || brand.imageUrl;
+  const primaryLabel = prettifyBrandName(brand.brandDisplay);
+
   return (
-    <button
-      type="button"
-      className={`hp-product-card ${cls}`}
-      aria-label={measurementUnavailable
-        ? `View ${primaryLabel} measurement availability details`
-        : `View ${primaryLabel} recommendation details`}
-      onClick={onOpen}>
+    <article className={`hp-product-card hp-brand-card ${cls}`}>
       <div className="hp-card-image">
-        {image
-          ? <img src={image} alt={primaryLabel} />
-          : <div className="hp-card-image-placeholder"><Ico.Shirt /></div>
-        }
-        <div className={`hp-card-score-badge ${cls}`}>
-          {measurementUnavailable ? 'Primary measurement unavailable' : `${card.matchScore}%`}
-        </div>
+        {image ? <img src={image} alt="" /> : <div className="hp-card-image-placeholder"><Ico.Shirt /></div>}
+        {card && (
+          <div className={`hp-card-score-badge ${cls}`}>
+            {measurementUnavailable ? 'Primary measurement unavailable' : `${card.matchScore}%`}
+          </div>
+        )}
       </div>
       <div className="hp-card-body">
         <div className="hp-card-title">{primaryLabel}</div>
-        {visibleSubCategory && <div className="hp-card-sub">{visibleSubCategory}</div>}
-        <div className="hp-card-footer">
-          {measurementUnavailable ? (
-            <span className="hp-card-unavailable">Primary measurement unavailable: {unavailableMeasurements} is not included in this chart.</span>
-          ) : (
+        {multiple ? (
+          <label className="hp-card-fit-picker">
+            Fit / product line
+            <select aria-label={`Fit / product line for ${primaryLabel}`} value={fit?.id ?? ''} onChange={event => setSelectedFit(event.target.value)}>
+              <option value="">Choose a fit</option>
+              {brand.fits.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+        ) : fit?.label !== 'Standard fit' && <div className="hp-card-sub">{fit?.label}</div>}
+        <div className="hp-card-footer" aria-live="polite">
+          {card && !measurementUnavailable ? (
             <>
               <div className="hp-card-size-wrap">
-                <span className="hp-card-size">{card.sizeLabel ?? '—'}</span>
-                <span className="hp-card-size-label">size</span>
+                <span className="hp-card-size">{card.recommendedSize}</span>
+                <span className="hp-card-size-label">recommended size</span>
               </div>
               <span className={`hp-card-fit-pill ${cls}`}>{getFitLabel(card)}</span>
             </>
+          ) : fit && (
+            <span className="hp-card-unavailable">
+              {measurementUnavailable && card
+                ? `This chart is missing ${formatMeasurementKeys(card.unavailablePrimaryMeasurementKeys)}.`
+                : 'No reliable size for your measurements.'}
+            </span>
           )}
         </div>
-        <span className="hp-card-action">View fit details</span>
+        {card && <button type="button" className="hp-card-action" onClick={() => onOpen(card)}>View fit details</button>}
       </div>
-    </button>
+    </article>
   );
 }
 
@@ -1846,6 +1854,7 @@ function SkeletonCard() {
 ───────────────────────────────────────────── */
 export function HomePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const {
     profile, sellers, sections, categoryOptions, measurementProfiles,
@@ -1853,7 +1862,7 @@ export function HomePage() {
   } = useRecommendationData(user?.uid);
 
   const [search,       setSearch]       = useState('');
-  const [choiceFilter, setChoiceFilter] = useState<string | null>(null);
+  const [choiceFilter, setChoiceFilter] = useState<string | null>(() => searchParams.get('choice'));
   const [matchFilter,  setMatchFilter]  = useState<MatchFilter>('all');
   const [selectedCard, setSelectedCard] = useState<EnrichedRecommendation | null>(null);
 
@@ -1917,20 +1926,32 @@ export function HomePage() {
   }
   const editMeasurementsPath = `/app/add-preference${editMeasurementParams.size ? `?${editMeasurementParams.toString()}` : ''}`;
 
-  const cards = useMemo<EnrichedRecommendation[]>(() => {
-    const base = (selectedSection?.recommendations ?? []).map(r => {
-      const seller = r.sellerUserId ? sellers[r.sellerUserId] ?? null : null;
-      return { ...r, brandDisplay: resolveBrandDisplay(r.brand, seller), seller } satisfies EnrichedRecommendation;
+  const brandCards = useMemo<CustomerBrandCard[]>(() => {
+    return (selectedSection?.brands ?? []).map(brand => {
+      const seller = brand.sellerUserId ? sellers[brand.sellerUserId] ?? null : null;
+      const brandDisplay = resolveBrandDisplay(brand.brand, seller);
+      return {
+        ...brand,
+        brandDisplay,
+        imageUrl: brand.imageUrl || seller?.photoURL || null,
+        fits: brand.fits.map(fit => ({
+          ...fit,
+          recommendation: fit.recommendation ? { ...fit.recommendation, brandDisplay, seller } : null,
+        })),
+      };
     });
-    return base.filter(entry => {
-      const matchesSearch = !search.trim()
-        || `${entry.brandDisplay} ${entry.title} ${entry.subCategory}`.toLowerCase().includes(search.trim().toLowerCase());
-      if (!matchesSearch) return false;
-      if (matchFilter === 'perfect') return isPerfectFit(entry);
-      if (matchFilter === 'great') return isGreatFit(entry);
-      return true;
-    });
-  }, [matchFilter, search, selectedSection, sellers]);
+  }, [selectedSection, sellers]);
+
+  const searchedCards = brandCards.filter(brand => {
+    const query = search.trim().toLowerCase();
+    return !query || brand.brandDisplay.toLowerCase().includes(query)
+      || brand.fits.some(fit => fit.label.toLowerCase().includes(query) || fit.recommendation?.title.toLowerCase().includes(query));
+  });
+  const hasFit = (brand: CustomerBrandCard, matches: (card: BrandRecommendation) => boolean) =>
+    brand.fits.some(fit => fit.recommendation && matches(fit.recommendation));
+  const cards = searchedCards.filter(brand =>
+    matchFilter === 'all' || hasFit(brand, matchFilter === 'perfect' ? isPerfectFit : isGreatFit)
+  );
 
   const categoryItems = categoryOptions.map(opt => ({
     value: opt.key, label: opt.label,
@@ -1945,11 +1966,8 @@ export function HomePage() {
   };
 
   // Derived stats
-  const recommendedSectionCards = (selectedSection?.recommendations ?? []).filter(isRecommendationAvailable);
-  const availableCards = cards.filter(isRecommendationAvailable);
-  const unavailableCardCount = cards.length - availableCards.length;
-  const totalCards    = recommendedSectionCards.length;
-  const hasUnfilteredRecommendations = recommendedSectionCards.length > 0;
+  const totalCards = brandCards.filter(brand => hasFit(brand, isRecommendationAvailable)).length;
+  const hasUnfilteredRecommendations = brandCards.length > 0;
   const emptyState = getRecommendationEmptyState(
     selectedSection?.status,
     !!profile,
@@ -1988,9 +2006,8 @@ export function HomePage() {
                 <span className="hp-filter-label">Fit</span>
                 <div className="hp-pill-group hp-pill-scroll">
                   {MATCH_FILTERS.map(f => {
-                    const count = f.value === 'all' ? availableCards.length
-                      : f.value === 'perfect' ? cards.filter(isPerfectFit).length
-                      : cards.filter(isGreatFit).length;
+                    const matches = f.value === 'all' ? isRecommendationAvailable : f.value === 'perfect' ? isPerfectFit : isGreatFit;
+                    const count = searchedCards.filter(brand => hasFit(brand, matches)).length;
                     return (
                       <button
                         key={f.value}
@@ -2029,9 +2046,7 @@ export function HomePage() {
                   <span className="hp-section-count">{totalCards}</span>
                 </div>
                 <div className="hp-section-sub">
-                  {unavailableCardCount
-                    ? `${unavailableCardCount} brand ${unavailableCardCount === 1 ? 'does' : 'do'} not provide your primary measurement for this clothing item. Open the card for details.`
-                    : 'Reliable results need a comparable key measurement and a score of at least 60%.'}
+                  Choose a fit when a brand has more than one size chart.
                 </div>
               </div>
             </div>
@@ -2052,7 +2067,7 @@ export function HomePage() {
               </div>
             ) : cards.length ? (
               <div className="hp-grid">
-                {cards.map(card => <ProductCard key={card.id} card={card} onOpen={() => setSelectedCard(card)} />)}
+                {cards.map(brand => <ProductCard key={`${selectedSection?.profileKey}:${brand.id}`} brand={brand} onOpen={setSelectedCard} />)}
               </div>
             ) : (
               <div className="hp-empty">
@@ -2082,6 +2097,7 @@ export function HomePage() {
 
       {selectedCard && (
         <RecommendationDetailsModal
+          key={selectedCard.id}
           card={selectedCard}
           measurementProfileKey={selectedMeasurementProfile?.profileKey ?? 'default'}
           onClose={() => setSelectedCard(null)}

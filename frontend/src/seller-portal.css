@@ -170,6 +170,11 @@
 .seller-segmented button { text-align:left; border:1px solid #e0e2dc; border-radius:11px; background:#fafbf8; padding:12px; cursor:pointer; }
 .seller-segmented button.active { background:#e6f0e2; border-color:#9fbb9d; }
 .seller-segmented strong,.seller-segmented small { display:block; }.seller-segmented strong { font-size:10.5px; }.seller-segmented small { color:#858783; font-size:8.5px; margin-top:3px; }
+.seller-custom-measurements { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.seller-custom-measurements label { display:grid; flex:1 1 180px; gap:4px; font-size:12px; font-weight:600; }
+.seller-custom-measurements input { width:100%; min-height:37px; border:1px solid #dedfd9; border-radius:9px; padding:6px 10px; }
+.seller-custom-measurements .seller-form-error { flex-basis:100%; }
+.seller-custom-measurement-list { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
 .seller-size-table-wrap { overflow-x:auto; border:1px solid #e3e4df; border-radius:13px; }
 .seller-size-system-help { color:#696b67; font-size:.875rem; line-height:1.5; margin:0 0 14px; }
 .seller-size-table { width:100%; border-collapse:collapse; min-width:800px; }

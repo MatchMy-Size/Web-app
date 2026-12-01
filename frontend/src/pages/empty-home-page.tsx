@@ -186,6 +186,8 @@ export function EmptyHomePage() {
     .flatMap(section => section.recommendations.map(card => ({
       ...card,
       sectionLabel: section.label,
+      choice: section.choice,
+      hasMultipleFits: section.brands.some(brand => brand.fits.length > 1 && brand.fits.some(fit => fit.recommendation?.id === card.id)),
       seller: card.sellerUserId ? sellers[card.sellerUserId] ?? null : null,
     })))
     .filter(card => card.availability === 'recommended')
@@ -258,14 +260,14 @@ export function EmptyHomePage() {
               const brand = resolveBrandDisplay(card.brand, card.seller);
               const image = card.imageUrl || card.seller?.photoURL || null;
               const fit = card.matchScore >= 75 && card.confidence === 'high' ? 'Perfect fit' : 'Great fit';
-              const title = card.title.toLowerCase().startsWith(brand.toLowerCase()) ? card.title : `${brand} ${card.title}`;
-              return <button key={`${card.id}-${card.sectionLabel}`} className={`dh-rec${fit === 'Perfect fit' ? ' perfect' : ''}`} onClick={() => navigate('/app/explore')}>
-                <span className="dh-rec-image">{image ? <img src={image} alt={title} /> : <span className="dh-rec-placeholder"><PiRuler /></span>}<span className="dh-rec-score">{Math.round(card.matchScore)}%</span></span>
+              const title = card.hasMultipleFits ? brand : card.title.toLowerCase().startsWith(brand.toLowerCase()) ? card.title : `${brand} ${card.title}`;
+              return <button key={`${card.id}-${card.sectionLabel}`} className={`dh-rec${!card.hasMultipleFits && fit === 'Perfect fit' ? ' perfect' : ''}`} onClick={() => navigate(card.choice ? `/app/explore?choice=${encodeURIComponent(card.choice)}` : '/app/explore')}>
+                <span className="dh-rec-image">{image ? <img src={image} alt={title} /> : <span className="dh-rec-placeholder"><PiRuler /></span>}{!card.hasMultipleFits && <span className="dh-rec-score">{Math.round(card.matchScore)}%</span>}</span>
                 <span className="dh-rec-body">
                   <span className="dh-rec-title">{title}</span>
                   <span className="dh-rec-category">{card.sectionLabel}</span>
-                  <span className="dh-rec-result"><span className="dh-rec-size-wrap"><span className="dh-rec-size">{card.sizeLabel || card.recommendedSize || '—'}</span><span className="dh-rec-size-label">size</span></span><span className="dh-rec-fit">{fit}</span></span>
-                  <span className="dh-rec-link">View fit details</span>
+                  {!card.hasMultipleFits && <span className="dh-rec-result"><span className="dh-rec-size-wrap"><span className="dh-rec-size">{card.sizeLabel || card.recommendedSize || '—'}</span><span className="dh-rec-size-label">size</span></span><span className="dh-rec-fit">{fit}</span></span>}
+                  <span className="dh-rec-link">{card.hasMultipleFits ? 'Choose a fit' : 'View fit details'}</span>
                 </span>
               </button>;
             })}

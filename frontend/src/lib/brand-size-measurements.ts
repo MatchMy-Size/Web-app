@@ -26,6 +26,7 @@ export type BrandSizeMeasurementRecord = {
   averagePoint?: number | null;
   primaryMeasurementKeys?: string[] | null;
   measurementKeys?: string[] | null;
+  measurementBasis?: 'BODY' | 'GARMENT' | null;
   sellerUid?: string | null;
   sellerRef?: unknown;
   sellerId?: unknown;

@@ -120,7 +120,7 @@ export function SellerCategoriesPage() {
               <div className="seller-chart-card-top"><span className="seller-chart-icon"><FiSliders /></span><span className="seller-chart-department">{departmentLabels[chart.department]}</span></div>
               <div><p className="seller-kicker">{chart.brandName}</p><h2>{chartCategoryLabel(chart)}</h2><p>{chart.subcategory || 'Standard fit'} · {chart.measurementBasis === 'GARMENT' ? 'Garment measurements' : 'Body measurements'}</p></div>
               <div className="seller-size-pills">{chart.sizes.map(size => <span key={size.catalogId || displaySize(size)}>{displaySize(size)}</span>)}</div>
-              <div className="seller-chart-measures">{chart.measurementKeys.map(key => <span key={key}>{titleCase(key)}</span>)}</div>
+              <div className="seller-chart-measures">{chart.measurementKeys.map(key => <span key={key}>{titleCase(key)}</span>)}{Object.entries(chart.customMeasurements ?? {}).map(([key, label]) => <span key={key}>{label}</span>)}</div>
               <footer><span>{chart.sizes.length} size{chart.sizes.length === 1 ? '' : 's'} · Stored in cm</span><div><button type="button" onClick={() => setEditing(chart)} title="Edit chart"><FiEdit3 /></button><button className="danger" type="button" onClick={() => void archive(chart)} title="Archive chart"><FiArchive /></button></div></footer>
             </article>
           ))}
@@ -150,6 +150,9 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const [unit, setUnit] = useState<Unit>('cm');
   const [basis, setBasis] = useState<'BODY' | 'GARMENT'>(chart?.measurementBasis || 'BODY');
   const [rows, setRows] = useState<FormRow[]>(chart?.sizes.map(size => ({ catalogId: size.catalogId, sizeLabel: size.sizeLabel, sizeSystem: size.sizeSystem || '', measurements: Object.fromEntries(Object.entries(size.measurements).map(([key, value]) => [key, String(value)])) })) || newRows());
+  const [customMeasurements, setCustomMeasurements] = useState(chart?.customMeasurements ?? {});
+  const [measurementName, setMeasurementName] = useState('');
+  const [measurementNameError, setMeasurementNameError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const privateCategories = categories.filter(item => item.department === department);
@@ -158,7 +161,33 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const template = creatingCategory ? newCategoryTemplate : selectedCategory?.measurementTemplate ?? category;
   const spec = specs[`${department}:${template}`] || { keys: chart?.measurementKeys || [], primary: chart?.primaryMeasurementKeys || [] };
 
-  const clearMeasurements = () => setRows(current => current.map(row => ({ ...row, measurements: {} })));
+  const measurementKeys = [...spec.keys, ...Object.keys(customMeasurements)];
+  const labelFor = (key: string) => customMeasurements[key] ?? titleCase(key);
+  const clearMeasurements = () => setRows(current => current.map(row => ({
+    ...row,
+    measurements: Object.fromEntries(Object.entries(row.measurements).filter(([key]) => key in customMeasurements)),
+  })));
+
+  const addMeasurement = () => {
+    const label = measurementName.trim().replace(/\s+/g, ' ');
+    if (!label) return;
+    if (measurementKeys.some(key => labelFor(key).toLowerCase() === label.toLowerCase())) {
+      setMeasurementNameError('This chart already has a measurement with that name.');
+      return;
+    }
+    const key = `custom_${crypto.randomUUID().replaceAll('-', '')}`;
+    setCustomMeasurements(current => ({ ...current, [key]: label }));
+    setMeasurementName('');
+    setMeasurementNameError('');
+  };
+
+  const removeMeasurement = (key: string) => {
+    setCustomMeasurements(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)));
+    setRows(current => current.map(row => ({
+      ...row,
+      measurements: Object.fromEntries(Object.entries(row.measurements).filter(([id]) => id !== key)),
+    })));
+  };
   const changeDepartment = (next: Department) => {
     setDepartment(next);
     setCategory(categoryOptions[next][0].value);
@@ -195,6 +224,7 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
       department, mainCategory: template, subcategory: subcategory.trim(), unit, measurementBasis: basis,
       customCategoryId: chart ? undefined : selectedCategory?.id,
       newCategoryName: creatingCategory ? newCategoryName.trim() : undefined,
+      customMeasurements,
       sizes: rows.map((row, index) => ({ catalogId: row.catalogId, sizeLabel: row.sizeLabel.trim(), sizeSystem: row.sizeSystem.trim().toUpperCase(), sizeKey: index + 1, measurements: Object.fromEntries(Object.entries(row.measurements).filter(([, value]) => value !== '' && Number(value) > 0).map(([key, value]) => [key, Number(value)])) })),
     };
     try {
@@ -237,7 +267,7 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
                 </label>
                 <p className="seller-grid-wide seller-size-system-help">Only you can see this category name. The template sets the measurement fields and the garment type customers can match against.</p>
               </>}
-              <label><span>Fit / product line <small>Optional</small></span><input value={subcategory} onChange={event => setSubcategory(event.target.value)} placeholder="e.g. Slim fit, Formal, Core line" /></label>
+              <label><span>Fit / product line <small>Shown to customers</small></span><input value={subcategory} onChange={event => setSubcategory(event.target.value)} placeholder="e.g. Slim fit, Formal, Core line" /></label>
               <label><span>Input unit</span><select value={unit} onChange={event => changeUnit(event.target.value as Unit)}><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label>
               <label className="seller-grid-wide"><span>Measurement basis</span><div className="seller-segmented"><button type="button" className={basis === 'BODY' ? 'active' : ''} onClick={() => setBasis('BODY')}><strong>Body measurements</strong><small>Chart describes the wearer</small></button><button type="button" className={basis === 'GARMENT' ? 'active' : ''} onClick={() => setBasis('GARMENT')}><strong>Garment measurements</strong><small>Chart includes clothing ease</small></button></div></label>
             </div></section>
@@ -245,20 +275,43 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
             <section className="seller-form-section"><div className="seller-section-heading chart"><div><h3>Size measurements</h3><p>Enter values in {unit === 'cm' ? 'centimetres' : 'inches'}. They will be stored in centimetres.</p></div><button type="button" className="seller-secondary-button small" onClick={() => setRows(current => [...current, { sizeLabel: '', sizeSystem: current[current.length - 1]?.sizeSystem || '', measurements: {} }])}><FiPlus /> Add size</button></div>
               <p className="seller-size-system-help" id="size-system-help">Choose or type a size system, then enter the size value, e.g. UK + 10 or EU + 38. Leave the system blank for S, M, L. Customers will see the full label.</p>
               <datalist id="seller-size-systems">{sizeSystems.map(system => <option value={system} key={system} />)}</datalist>
+              <div className="seller-custom-measurements">
+                <label>
+                  <span>Custom measurement name</span>
+                  <input value={measurementName} maxLength={60} placeholder="e.g. Armhole" onChange={event => {
+                    setMeasurementName(event.target.value);
+                    setMeasurementNameError('');
+                  }} onKeyDown={event => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      if (Object.keys(customMeasurements).length < 12) addMeasurement();
+                    }
+                  }} />
+                </label>
+                <button type="button" className="seller-secondary-button small" onClick={addMeasurement} disabled={!measurementName.trim() || Object.keys(customMeasurements).length >= 12}><FiPlus /> Add measurement</button>
+                {measurementNameError && <p className="seller-form-error" role="alert">{measurementNameError}</p>}
+              </div>
+              {Object.keys(customMeasurements).length > 0 && (
+                <div className="seller-custom-measurement-list" aria-label="Custom measurements">
+                  {Object.entries(customMeasurements).map(([key, label]) => (
+                    <button type="button" className="seller-secondary-button small" key={key} onClick={() => removeMeasurement(key)} aria-label={`Remove ${label} measurement`}>{label}<FiX /></button>
+                  ))}
+                </div>
+              )}
               <div className="seller-size-table-wrap">
                 <table className="seller-size-table">
-                  <thead><tr><th scope="col">Size system<small>Optional</small></th><th scope="col">Size value</th>{spec.keys.map(key => <th scope="col" key={key}>{titleCase(key)} {spec.primary.includes(key) && <b>*</b>}<small>{unit}</small></th>)}<th aria-label="Actions" /></tr></thead>
+                  <thead><tr><th scope="col">Size system<small>Optional</small></th><th scope="col">Size value</th>{measurementKeys.map(key => <th scope="col" key={key}>{labelFor(key)} {spec.primary.includes(key) && <b>*</b>}<small>{unit}</small></th>)}<th aria-label="Actions" /></tr></thead>
                   <tbody>{rows.map((row, rowIndex) => (
                     <tr key={`${row.catalogId || 'new'}-${rowIndex}`}>
                       <td><input list="seller-size-systems" value={row.sizeSystem} maxLength={20} onChange={event => updateRow(rowIndex, { sizeSystem: event.target.value.toUpperCase() })} placeholder="UK, US, EU…" aria-label={`Size system for row ${rowIndex + 1}`} aria-describedby="size-system-help" /></td>
                       <td><input value={row.sizeLabel} maxLength={80} onChange={event => updateRow(rowIndex, { sizeLabel: event.target.value })} placeholder="e.g. 10 or M" aria-label={`Size value for row ${rowIndex + 1}`} required /></td>
-                      {spec.keys.map(key => <td key={key}><input type="number" min="0" step="0.01" value={row.measurements[key] || ''} onChange={event => updateMeasurement(rowIndex, key, event.target.value)} placeholder="—" aria-label={`${titleCase(key)} in ${unit} for row ${rowIndex + 1}`} /></td>)}
+                      {measurementKeys.map(key => <td key={key}><input type="number" min="0" step="0.01" value={row.measurements[key] || ''} onChange={event => updateMeasurement(rowIndex, key, event.target.value)} placeholder="—" aria-label={`${labelFor(key)} in ${unit} for row ${rowIndex + 1}`} /></td>)}
                       <td><button type="button" className="seller-remove-row" onClick={() => setRows(current => current.filter((_, index) => index !== rowIndex))} disabled={rows.length === 1} aria-label={`Remove size row ${rowIndex + 1}`} title="Remove size"><FiTrash2 /></button></td>
                     </tr>
                   ))}</tbody>
                 </table>
               </div>
-              <p className="seller-table-note"><b>*</b> Primary measurement required for every size. Empty optional fields are allowed.</p>
+              <p className="seller-table-note"><b>*</b> Primary measurement required for every size. Custom measurements are optional and do not affect customer recommendations.</p>
             </section>
             {error && <div className="seller-form-error">{error}</div>}
           </div>

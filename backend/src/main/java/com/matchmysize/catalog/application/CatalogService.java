@@ -43,10 +43,13 @@ public class CatalogService {
         var brandRows = jdbc.sql("""
                 select catalog_id, size_chart_id, raw_data::text as raw_json
                   from brand_size_measurements
+                 where active = true
                  order by brand_name nulls last, size_key nulls last, catalog_id
                 """)
             .query((rs, rowNum) -> {
                 var row = jsonMaps.read(rs.getString("raw_json"));
+                row.remove("customMeasurementLabels");
+                row.remove("customMeasurementValues");
                 row.put("id", rs.getString("catalog_id"));
                 row.put("sizeChartId", rs.getString("size_chart_id"));
                 MeasurementUnits.normalizeCatalogRecord(row);
