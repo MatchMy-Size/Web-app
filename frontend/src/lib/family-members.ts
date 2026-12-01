@@ -3,7 +3,6 @@ import { notifyProfileChanged } from '@/lib/customer-profile';
 import type {
   ClothingChoice,
   CustomerGender,
-  MeasurementFieldKey,
 } from '@/lib/measurement';
 import type { CustomerProfileData } from '@/lib/recommendation-view';
 
@@ -25,7 +24,7 @@ type FamilyMemberMeasurementProfileInput = {
   measurementProfileKey?: string | null;
   unit: 'cm' | 'in';
   measurements: Record<string, unknown>;
-  primaryMeasurementKeys?: MeasurementFieldKey[];
+  primaryMeasurementKeys?: string[];
   measurementDisplayNames?: Record<string, string>;
   setAsActive?: boolean;
 };

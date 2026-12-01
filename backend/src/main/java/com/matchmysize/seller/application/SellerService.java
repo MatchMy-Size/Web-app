@@ -53,6 +53,7 @@ public class SellerService {
         List<SizeInput> sizes,
         UUID customCategoryId,
         String newCategoryName,
+        String publicCategoryName,
         Map<String, String> customMeasurements
     ) {}
     public record SizeResponse(
@@ -187,7 +188,7 @@ public class SellerService {
         }
     }
 
-    private ChartCategory resolveNewChartCategory(AppUser appUser, SaveChartCommand command, String department, String template) {
+    private ChartCategory resolveNewChartCategory(AppUser appUser, SaveChartCommand command, String department) {
         if (command.customCategoryId() != null) {
             if (command.newCategoryName() != null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_category_selection", "Select an existing category or enter a new category name.");
@@ -202,7 +203,8 @@ public class SellerService {
         if (name.length() > 80) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "category_name_too_long", "Category names must be at most 80 characters.");
         }
-        var category = new ChartCategory(UUID.randomUUID(), department, name, template);
+        var publicName = requiredText(command.publicCategoryName(), "Enter a customer-facing garment name.");
+        var category = new ChartCategory(UUID.randomUUID(), department, name, publicName);
         if (!sellers.insertChartCategory(appUser.id(), category)) {
             throw new ApiException(HttpStatus.CONFLICT, "category_name_taken", "That category already exists for this department. Select it from your categories.");
         }
@@ -211,11 +213,6 @@ public class SellerService {
 
     private void saveChart(AppUser appUser, UUID chartId, SaveChartCommand command, boolean updating) {
         var department = normalizeDepartment(command.department());
-        var mainCategory = normalizeCategory(command.mainCategory());
-        var spec = SPECS.get(department + ":" + mainCategory);
-        if (spec == null || (command.newCategoryName() != null && !CATEGORIES.contains(categoryToken(command.mainCategory())))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "unsupported_category", "That category is not supported for the selected department.");
-        }
         if (command.sizes() == null || command.sizes().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "sizes_required", "Add at least one size row.");
         }
@@ -224,10 +221,14 @@ public class SellerService {
         }
         var customCategory = updating
             ? sellers.findCategoryForChart(appUser.id(), chartId).orElse(null)
-            : resolveNewChartCategory(appUser, command, department, mainCategory);
-        if (customCategory != null &&
-            (!department.equals(customCategory.department()) || !mainCategory.equals(customCategory.measurementTemplate()))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "chart_category_mismatch", "Select the department and garment template for this category.");
+            : resolveNewChartCategory(appUser, command, department);
+        if (customCategory != null && !department.equals(customCategory.department())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chart_category_mismatch", "Select the department for this category.");
+        }
+        var mainCategory = customCategory == null ? normalizeCategory(command.mainCategory()) : "custom:" + customCategory.id();
+        var standardSpec = customCategory == null ? SPECS.get(department + ":" + mainCategory) : spec(List.of());
+        if (standardSpec == null || (customCategory == null && !CATEGORIES.contains(categoryToken(command.mainCategory())))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "unsupported_category", "Select a clothing category for this department.");
         }
         var inputUnit = MeasurementUnits.usesInches(command.unit()) ? "in" : "cm";
         var basis = "GARMENT".equalsIgnoreCase(command.measurementBasis()) ? "GARMENT" : "BODY";
@@ -246,8 +247,17 @@ public class SellerService {
             ? sellers.findActiveCatalog(appUser.id()).stream().filter(row -> row.chartId().equals(chartId)).toList()
             : List.<SellerRepository.CatalogRow>of();
         var customLabels = command.customMeasurements() == null
-            ? (legacyRows.isEmpty() ? Map.<String, String>of() : customMeasurementLabels(legacyRows.getFirst().rawData()))
-            : validateCustomMeasurementLabels(command.customMeasurements(), spec.keys());
+            ? (legacyRows.isEmpty() ? Map.<String, String>of() : measurementLabels(legacyRows.getFirst().rawData(),
+                customCategory == null ? "customMeasurementLabels" : "measurementDisplayNames"))
+            : validateCustomMeasurementLabels(command.customMeasurements(), standardSpec.keys());
+        if (customCategory != null && customLabels.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "category_measurements_required", "Add at least one measurement for this category.");
+        }
+        if (customCategory == null && customLabels.keySet().stream().anyMatch(key -> !key.startsWith("custom_"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "measurement_key_reserved", "Use the template fields for standard measurements.");
+        }
+        var spec = customCategory == null ? standardSpec
+            : new MeasurementSpec(List.copyOf(customLabels.keySet()), List.copyOf(customLabels.keySet()));
 
         for (int index = 0; index < command.sizes().size(); index++) {
             var size = command.sizes().get(index);
@@ -256,8 +266,12 @@ public class SellerService {
             if (sizeSystem != null) sizeSystem = sizeSystem.toUpperCase(Locale.ROOT);
             var sizeLabel = sizeSystem == null ? sizeValue : sizeSystem + " " + sizeValue;
             var measurements = normalizeMeasurements(size.measurements(), inputUnit, spec.keys());
-            var hasPrimary = spec.primaryKeys().stream().anyMatch(measurements::containsKey);
-            if (!hasPrimary) {
+            if (customCategory != null && !measurements.keySet().containsAll(spec.keys())) {
+                var missing = spec.keys().stream().filter(key -> !measurements.containsKey(key)).map(customLabels::get).toList();
+                throw new ApiException(HttpStatus.BAD_REQUEST, "category_measurement_required",
+                    "Size " + sizeLabel + " needs " + String.join(", ", missing) + ".");
+            }
+            if (spec.primaryKeys().stream().noneMatch(measurements::containsKey)) {
                 throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "primary_measurement_required",
@@ -277,7 +291,9 @@ public class SellerService {
                     break;
                 }
             }
-            customValues.putAll(normalizeMeasurements(size.measurements(), inputUnit, customLabels.keySet()));
+            if (customCategory == null) {
+                customValues.putAll(normalizeMeasurements(size.measurements(), inputUnit, customLabels.keySet()));
+            }
 
             var average = MeasurementUnits.average(measurements);
             var raw = new LinkedHashMap<String, Object>();
@@ -298,7 +314,10 @@ public class SellerService {
             raw.put("measurementKeys", spec.keys());
             raw.put("primaryMeasurementKeys", spec.primaryKeys());
             raw.put("measurementBasis", basis);
-            if (!customLabels.isEmpty()) {
+            if (customCategory != null) {
+                raw.put("garmentName", customCategory.publicName());
+                raw.put("measurementDisplayNames", customLabels);
+            } else if (!customLabels.isEmpty()) {
                 raw.put("customMeasurementLabels", customLabels);
                 raw.put("customMeasurementValues", customValues);
             }
@@ -364,9 +383,9 @@ public class SellerService {
         return label.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
     }
 
-    private Map<String, String> customMeasurementLabels(Map<String, Object> raw) {
+    private Map<String, String> measurementLabels(Map<String, Object> raw, String field) {
         var labels = new LinkedHashMap<String, String>();
-        if (raw.get("customMeasurementLabels") instanceof Map<?, ?> fields) {
+        if (raw.get(field) instanceof Map<?, ?> fields) {
             fields.forEach((key, label) -> {
                 if (key instanceof String id && label instanceof String name) labels.put(id, name);
             });
@@ -396,7 +415,7 @@ public class SellerService {
             first.chartId(),
             firstText(first.businessName(), first.brandName(), "Brand"),
             normalizeDepartment(firstText(first.department(), first.category(), "UNISEX")),
-            normalizeCategory(firstText(first.mainCategory(), first.subcategory(), "shirt")),
+            first.customCategory() == null ? normalizeCategory(firstText(first.mainCategory(), first.subcategory(), "shirt")) : first.mainCategory(),
             first.subcategory(),
             MeasurementUnits.CANONICAL_UNIT,
             basis == null ? "BODY" : basis.toUpperCase(Locale.ROOT),
@@ -411,7 +430,7 @@ public class SellerService {
                 sellerMeasurements(row.rawData())
             )).toList(),
             first.customCategory(),
-            customMeasurementLabels(firstRaw)
+            measurementLabels(firstRaw, first.customCategory() == null ? "customMeasurementLabels" : "measurementDisplayNames")
         );
     }
 

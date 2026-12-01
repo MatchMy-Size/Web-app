@@ -1,5 +1,6 @@
 import type { BrandSizeMeasurementRecord } from '@/lib/brand-size-measurements';
 import { getBrandLogoSource } from '@/lib/brand-logos';
+import { isCustomClothingChoice } from '@/lib/measurement';
 
 type NumericMeasurements = Record<string, number>;
 
@@ -95,6 +96,7 @@ type RankedRecommendation = BrandRecommendation & {
 // to the customer's saved measurements. Scores below this are deliberately
 // returned as "no reliable match", rather than a misleading lowest-ranked size.
 export const MINIMUM_RELIABLE_MATCH_SCORE = 60;
+const CUSTOM_FIT_CIRCUMFERENCES = new Set(['neck', 'chest', 'bust', 'waist', 'hip', 'thigh']);
 const SHIRT_HIGH_CONFIDENCE_KEYS = new Set(['chest', 'shoulder']);
 
 // These dimensions constrain fit. Length and sleeve preferences are scored
@@ -155,6 +157,7 @@ const normalizeToken = (value: string | null | undefined) =>
     .replace(/[^a-z0-9]/g, '');
 
 const normalizeMeasurementKey = (key: string) => {
+  if (key.startsWith("custom_")) return key;
   const normalized = normalizeToken(key);
 
   switch (normalized) {
@@ -512,7 +515,7 @@ const getBrandName = (record: BrandSizeMeasurementRecord) =>
 
 const getTitle = (record: BrandSizeMeasurementRecord) =>
   formatDisplayLabel(
-    firstText(record.title, record.name, record.productName, record.subCategory, record.clothingType)
+    firstText(record.title, record.name, record.productName, record.subCategory, record.garmentName, record.clothingType)
   ) ??
   'Recommended item';
 
@@ -578,6 +581,7 @@ const getCategoryLabel = (record: BrandSizeMeasurementRecord) => {
 };
 
 const getSubCategoryLabel = (record: BrandSizeMeasurementRecord) => {
+  if (isCustomClothingChoice(record.clothingType)) return record.garmentName?.trim() || 'Custom garment';
   const normalizedChoice = normalizeClothingChoice(
     firstText(record.clothingType, record.subCategory, record.name)
   );
@@ -706,9 +710,13 @@ export const buildBrandRecommendationResult = ({
       const genderHint =
         firstText(entry.gender, entry.category) ?? (inferredGender !== 'unknown' ? inferredGender : null);
 
+      if (isCustomClothingChoice(entry.clothingType) && normalizeGenderOrCategory(genderHint) === 'other') return true;
       return shouldIncludeByGender(customer.gender, genderHint, undefined);
     })
     .filter((entry) => {
+      if (isCustomClothingChoice(entry.clothingType) || isCustomClothingChoice(customer.preferredClothing)) {
+        return entry.clothingType === customer.preferredClothing;
+      }
       const inferredClothing = inferNormalizedClothingFromId(entry.id);
       const clothingHint =
         firstText(entry.clothingType, entry.subCategory, entry.name) ??
@@ -722,34 +730,43 @@ export const buildBrandRecommendationResult = ({
       );
     })
     .map((entry) => {
-      const brandMeasurements = toNumericMeasurements(entry.measurements, entry.unit);
-      const brandAverage = calculateAveragePoint(brandMeasurements);
+      const custom = isCustomClothingChoice(entry.clothingType);
       const sellerPrimaryKeys = normalizeStringArray(entry.primaryMeasurementKeys ?? entry.measurementKeys);
+      const chartMeasurements = toNumericMeasurements(entry.measurements, entry.unit);
+      const brandMeasurements = custom
+        ? Object.fromEntries(Object.entries(chartMeasurements).filter(([key]) => sellerPrimaryKeys.includes(key)))
+        : chartMeasurements;
+      const activeCustomerMeasurements = custom
+        ? Object.fromEntries(Object.entries(customerMeasurements).filter(([key]) => sellerPrimaryKeys.includes(key)))
+        : customerMeasurements;
+      const activePrimaryKeys = custom ? sellerPrimaryKeys : customerPrimaryKeys;
+      const activeCustomerAverage = custom ? calculateAveragePoint(activeCustomerMeasurements) : customerAverage;
+      const brandAverage = calculateAveragePoint(brandMeasurements);
 
       const primaryResult = calculatePrimaryMeasurementScore(
-        customerMeasurements,
+        activeCustomerMeasurements,
         brandMeasurements,
-        customerPrimaryKeys,
+        activePrimaryKeys,
         sellerPrimaryKeys
       );
 
       const secondaryResult = calculateSecondaryMeasurementScore(
-        customerMeasurements,
+        activeCustomerMeasurements,
         brandMeasurements,
-        customerPrimaryKeys.length ? customerPrimaryKeys : sellerPrimaryKeys
+        activePrimaryKeys.length ? activePrimaryKeys : sellerPrimaryKeys
       );
 
-      const allCommonKeys = Object.keys(customerMeasurements).filter(
+      const allCommonKeys = Object.keys(activeCustomerMeasurements).filter(
         (key) => key in brandMeasurements
       );
       const allCommonCount = allCommonKeys.length;
       const missingMeasurements = Object.keys(brandMeasurements).filter(
-        (key) => !(key in customerMeasurements)
+        (key) => !(key in activeCustomerMeasurements)
       );
 
       const averageScore =
-        customerAverage !== null && brandAverage !== null
-          ? calculateAverageScore(customerAverage, brandAverage)
+        activeCustomerAverage !== null && brandAverage !== null
+          ? calculateAverageScore(activeCustomerAverage, brandAverage)
           : null;
 
       const primaryScore = primaryResult.score ?? 0;
@@ -790,11 +807,18 @@ export const buildBrandRecommendationResult = ({
         ? `${brandKey}|chart:${entry.sizeChartId}`
         : `${brandKey}|legacy:${groupGender}|${groupClothing}|${fitLabel.toLowerCase()}`;
       const fitClothing = groupClothing === 'unknown' ? normalizeClothingChoice(customer.preferredClothing) : groupClothing;
-      const passesFitCheck = passesCriticalFitCheck(fitClothing, customerMeasurements, brandMeasurements, entry.measurementBasis);
+      const passesFitCheck = custom
+        ? sellerPrimaryKeys.length > 0 && sellerPrimaryKeys.every(key => {
+            if (!(key in activeCustomerMeasurements) || !(key in brandMeasurements)) return false;
+            if (!CUSTOM_FIT_CIRCUMFERENCES.has(key)) return true;
+            const toleranceCm = entry.measurementBasis === 'GARMENT' ? 0 : key === 'neck' ? 1 : 2;
+            return Number((activeCustomerMeasurements[key] - brandMeasurements[key]).toFixed(2)) <= toleranceCm;
+          })
+        : passesCriticalFitCheck(fitClothing, activeCustomerMeasurements, brandMeasurements, entry.measurementBasis);
 
       const expectedPrimaryKeys = getExpectedPrimaryKeys(
-        customerMeasurements,
-        customerPrimaryKeys,
+        activeCustomerMeasurements,
+        activePrimaryKeys,
         sellerPrimaryKeys
       );
       const comparablePrimaryKeys = expectedPrimaryKeys.filter((key) => key in brandMeasurements);
@@ -803,7 +827,7 @@ export const buildBrandRecommendationResult = ({
       );
       const fitsAllPrimary =
         comparablePrimaryKeys.length > 0 &&
-        comparablePrimaryKeys.every((key) => brandMeasurements[key] >= customerMeasurements[key]);
+        comparablePrimaryKeys.every((key) => brandMeasurements[key] >= activeCustomerMeasurements[key]);
       const hasHighConfidenceData =
         groupClothing === 'shirt'
           ? allCommonKeys.length >= 2 && allCommonKeys.some((key) => SHIRT_HIGH_CONFIDENCE_KEYS.has(key))
@@ -813,25 +837,27 @@ export const buildBrandRecommendationResult = ({
       const sizeLabel = getSizeLabel(entry);
       const matchScore = Number(clampScore(rawScore).toFixed(1));
       const confidence = hasHighConfidenceData ? 'high' as const : 'limited' as const;
+      const measurementName = (key: string) => entry.measurementDisplayNames?.[key] ?? key;
+      const names = (keys: string[]) => custom && keys.length ? keys.map(measurementName).join(', ') : formatMeasurementList(keys);
       const confidenceExplanation = confidence === 'high'
-        ? `${capitalizeFirst(formatMeasurementList(allCommonKeys))} ${allCommonKeys.length === 1 ? 'was' : 'were'} compared.`
+        ? `${capitalizeFirst(names(allCommonKeys))} ${allCommonKeys.length === 1 ? 'was' : 'were'} compared.`
         : primaryMeasurementUnavailable
-          ? `${capitalizeFirst(formatMeasurementList(unavailablePrimaryMeasurementKeys))} ${unavailablePrimaryMeasurementKeys.length === 1 ? 'is' : 'are'} missing from this brand's chart.`
+          ? `${capitalizeFirst(names(unavailablePrimaryMeasurementKeys))} ${unavailablePrimaryMeasurementKeys.length === 1 ? 'is' : 'are'} missing from this brand's chart.`
           : missingMeasurements.length
-            ? `${capitalizeFirst(formatMeasurementList(missingMeasurements))} ${missingMeasurements.length === 1 ? 'is' : 'are'} missing from your profile.`
+            ? `${capitalizeFirst(names(missingMeasurements))} ${missingMeasurements.length === 1 ? 'is' : 'are'} missing from your profile.`
             : 'Not enough key measurements were available for a high-confidence result.';
       const explanation = primaryMeasurementUnavailable
-        ? `No size can be recommended because this chart does not provide ${formatMeasurementList(unavailablePrimaryMeasurementKeys)}.`
-        : `${sizeLabel} is the closest available size based on ${formatMeasurementList(allCommonKeys)}.`;
+        ? `No size can be recommended because this chart does not provide ${names(unavailablePrimaryMeasurementKeys)}.`
+        : `${sizeLabel} is the closest available size based on ${names(allCommonKeys)}.`;
       const reasons = [
         allCommonKeys.length
-          ? `Compared ${formatMeasurementList(allCommonKeys)} in centimetres.`
+          ? `Compared ${names(allCommonKeys)} in centimetres.`
           : null,
         primaryMeasurementUnavailable
-          ? `The chart is missing the required ${formatMeasurementList(unavailablePrimaryMeasurementKeys)} measurement.`
+          ? `The chart is missing the required ${names(unavailablePrimaryMeasurementKeys)} measurement.`
           : null,
         missingMeasurements.length
-          ? `Add ${formatMeasurementList(missingMeasurements)} to improve recommendation confidence.`
+          ? `Add ${names(missingMeasurements)} to improve recommendation confidence.`
           : null,
         !primaryMeasurementUnavailable && confidence === 'high'
           ? 'Confidence is high because the key fit measurements were comparable.'
@@ -857,8 +883,8 @@ export const buildBrandRecommendationResult = ({
         matchScore,
         explanation,
         reasons,
-        missingMeasurements,
-        comparableMeasurements: allCommonKeys,
+        missingMeasurements: missingMeasurements.map(measurementName),
+        comparableMeasurements: allCommonKeys.map(measurementName),
         imageUrl: getImageUrl(entry) ?? getBrandLogoSource(entry.logoKey, brand),
         commonMeasurementCount: allCommonCount,
         primaryMatchedCount: primaryResult.commonCount,
@@ -867,7 +893,7 @@ export const buildBrandRecommendationResult = ({
           primaryMeasurementUnavailable
             ? 'primary-measurement-unavailable'
             : 'recommended',
-        unavailablePrimaryMeasurementKeys,
+        unavailablePrimaryMeasurementKeys: unavailablePrimaryMeasurementKeys.map(measurementName),
         confidence,
         confidenceExplanation,
         sellerUserId,

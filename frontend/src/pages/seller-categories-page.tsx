@@ -12,6 +12,7 @@ import {
   type SellerChartCategory,
   type SellerDepartment as Department,
 } from '@/lib/seller-api';
+import { getStandardMeasurementKey } from '@/lib/measurement';
 import '@/seller-portal.css';
 
 type Unit = 'cm' | 'in';
@@ -120,7 +121,7 @@ export function SellerCategoriesPage() {
               <div className="seller-chart-card-top"><span className="seller-chart-icon"><FiSliders /></span><span className="seller-chart-department">{departmentLabels[chart.department]}</span></div>
               <div><p className="seller-kicker">{chart.brandName}</p><h2>{chartCategoryLabel(chart)}</h2><p>{chart.subcategory || 'Standard fit'} · {chart.measurementBasis === 'GARMENT' ? 'Garment measurements' : 'Body measurements'}</p></div>
               <div className="seller-size-pills">{chart.sizes.map(size => <span key={size.catalogId || displaySize(size)}>{displaySize(size)}</span>)}</div>
-              <div className="seller-chart-measures">{chart.measurementKeys.map(key => <span key={key}>{titleCase(key)}</span>)}{Object.entries(chart.customMeasurements ?? {}).map(([key, label]) => <span key={key}>{label}</span>)}</div>
+              <div className="seller-chart-measures">{chart.measurementKeys.filter(key => !chart.customMeasurements?.[key]).map(key => <span key={key}>{titleCase(key)}</span>)}{Object.entries(chart.customMeasurements ?? {}).map(([key, label]) => <span key={key}>{label}</span>)}</div>
               <footer><span>{chart.sizes.length} size{chart.sizes.length === 1 ? '' : 's'} · Stored in cm</span><div><button type="button" onClick={() => setEditing(chart)} title="Edit chart"><FiEdit3 /></button><button className="danger" type="button" onClick={() => void archive(chart)} title="Archive chart"><FiArchive /></button></div></footer>
             </article>
           ))}
@@ -145,7 +146,7 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const [department, setDepartment] = useState<Department>(initialDepartment);
   const [category, setCategory] = useState(chart?.customCategory?.id ?? initialCategory);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [newCategoryTemplate, setNewCategoryTemplate] = useState(initialCategory);
+  const [publicCategoryName, setPublicCategoryName] = useState('');
   const [subcategory, setSubcategory] = useState(chart?.subcategory || '');
   const [unit, setUnit] = useState<Unit>('cm');
   const [basis, setBasis] = useState<'BODY' | 'GARMENT'>(chart?.measurementBasis || 'BODY');
@@ -158,10 +159,13 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const privateCategories = categories.filter(item => item.department === department);
   const selectedCategory = chart?.customCategory ?? privateCategories.find(item => item.id === category);
   const creatingCategory = category === NEW_CATEGORY;
-  const template = creatingCategory ? newCategoryTemplate : selectedCategory?.measurementTemplate ?? category;
-  const spec = specs[`${department}:${template}`] || { keys: chart?.measurementKeys || [], primary: chart?.primaryMeasurementKeys || [] };
+  const isCustomCategory = creatingCategory || Boolean(selectedCategory);
+  const spec = isCustomCategory
+    ? { keys: [], primary: Object.keys(customMeasurements) }
+    : specs[`${department}:${category}`] || { keys: chart?.measurementKeys || [], primary: chart?.primaryMeasurementKeys || [] };
 
   const measurementKeys = [...spec.keys, ...Object.keys(customMeasurements)];
+  const canAddMeasurement = Object.keys(customMeasurements).length < 24 && Boolean(measurementName.trim());
   const labelFor = (key: string) => customMeasurements[key] ?? titleCase(key);
   const clearMeasurements = () => setRows(current => current.map(row => ({
     ...row,
@@ -175,7 +179,12 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
       setMeasurementNameError('This chart already has a measurement with that name.');
       return;
     }
-    const key = `custom_${crypto.randomUUID().replaceAll('-', '')}`;
+    const standardKey = isCustomCategory ? getStandardMeasurementKey(label) : null;
+    if (standardKey && standardKey in customMeasurements) {
+      setMeasurementNameError('This chart already has that measurement type.');
+      return;
+    }
+    const key = standardKey ?? `custom_${crypto.randomUUID().replaceAll('-', '')}`;
     setCustomMeasurements(current => ({ ...current, [key]: label }));
     setMeasurementName('');
     setMeasurementNameError('');
@@ -191,12 +200,19 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const changeDepartment = (next: Department) => {
     setDepartment(next);
     setCategory(categoryOptions[next][0].value);
-    clearMeasurements();
+    if (isCustomCategory) {
+      setCustomMeasurements({});
+      setRows(current => current.map(row => ({ ...row, measurements: {} })));
+    } else {
+      clearMeasurements();
+    }
   };
   const changeCategory = (next: string) => {
-    if (next === NEW_CATEGORY) {
-      setNewCategoryTemplate(template);
-    } else if ((privateCategories.find(item => item.id === next)?.measurementTemplate ?? next) !== template) {
+    const nextIsCustom = next === NEW_CATEGORY || privateCategories.some(item => item.id === next);
+    if (nextIsCustom !== isCustomCategory) {
+      setCustomMeasurements({});
+      setRows(current => current.map(row => ({ ...row, measurements: {} })));
+    } else {
       clearMeasurements();
     }
     setCategory(next);
@@ -215,15 +231,20 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError('');
     if (creatingCategory && !newCategoryName.trim()) return setError('Enter a name for the new clothing category.');
+    if (isCustomCategory && !measurementKeys.length) return setError('Add at least one measurement for this category.');
     if (!rows.length) return setError('Add at least one size row.');
     for (const row of rows) {
       if (!row.sizeLabel.trim()) return setError('Every row needs a size value.');
-      if (!spec.primary.some(key => Number(row.measurements[key]) > 0)) return setError(`Size ${displaySize(row)} needs a ${spec.primary.map(titleCase).join(' or ')} measurement.`);
+      if (isCustomCategory) {
+        const missing = spec.primary.filter(key => !(Number(row.measurements[key]) > 0));
+        if (missing.length) return setError(`Size ${displaySize(row)} needs ${missing.map(labelFor).join(', ')}.`);
+      } else if (!spec.primary.some(key => Number(row.measurements[key]) > 0)) return setError(`Size ${displaySize(row)} needs a ${spec.primary.map(titleCase).join(' or ')} measurement.`);
     }
     const payload: SaveSellerSizeChart = {
-      department, mainCategory: template, subcategory: subcategory.trim(), unit, measurementBasis: basis,
+      department, mainCategory: isCustomCategory ? undefined : category, subcategory: subcategory.trim(), unit, measurementBasis: basis,
       customCategoryId: chart ? undefined : selectedCategory?.id,
       newCategoryName: creatingCategory ? newCategoryName.trim() : undefined,
+      publicCategoryName: creatingCategory ? publicCategoryName.trim() : undefined,
       customMeasurements,
       sizes: rows.map((row, index) => ({ catalogId: row.catalogId, sizeLabel: row.sizeLabel.trim(), sizeSystem: row.sizeSystem.trim().toUpperCase(), sizeKey: index + 1, measurements: Object.fromEntries(Object.entries(row.measurements).filter(([, value]) => value !== '' && Number(value) > 0).map(([key, value]) => [key, Number(value)])) })),
     };
@@ -260,12 +281,10 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
                   <input value={newCategoryName} maxLength={80} onChange={event => setNewCategoryName(event.target.value)} placeholder="e.g. Oversized tees" required />
                 </label>
                 <label>
-                  <span>Measurement template</span>
-                  <select value={newCategoryTemplate} onChange={event => { setNewCategoryTemplate(event.target.value); clearMeasurements(); }}>
-                    {categoryOptions[department].map(option => <option value={option.value} key={option.value}>{option.label}</option>)}
-                  </select>
+                  <span>Customer-facing garment name</span>
+                  <input value={publicCategoryName} maxLength={300} onChange={event => setPublicCategoryName(event.target.value)} placeholder="e.g. Polo shirt" required />
                 </label>
-                <p className="seller-grid-wide seller-size-system-help">Only you can see this category name. The template sets the measurement fields and the garment type customers can match against.</p>
+                <p className="seller-grid-wide seller-size-system-help">Customers see the garment name. Add the measurements this category needs below.</p>
               </>}
               <label>
                 <span>Fit / product line <small>Shown to customers</small></span>
@@ -285,18 +304,18 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
               <datalist id="seller-size-systems">{sizeSystems.map(system => <option value={system} key={system} />)}</datalist>
               <div className="seller-custom-measurements">
                 <label>
-                  <span>Custom measurement name</span>
-                  <input value={measurementName} maxLength={60} placeholder="e.g. Armhole" onChange={event => {
+                  <span>{isCustomCategory ? 'Measurement name' : 'Custom measurement name'}</span>
+                  <input value={measurementName} maxLength={60} placeholder={isCustomCategory ? "e.g. Chest" : "e.g. Armhole"} onChange={event => {
                     setMeasurementName(event.target.value);
                     setMeasurementNameError('');
                   }} onKeyDown={event => {
                     if (event.key === 'Enter') {
                       event.preventDefault();
-                      if (Object.keys(customMeasurements).length < 12) addMeasurement();
+                      if (canAddMeasurement) addMeasurement();
                     }
                   }} />
                 </label>
-                <button type="button" className="seller-secondary-button small" onClick={addMeasurement} disabled={!measurementName.trim() || Object.keys(customMeasurements).length >= 12}><FiPlus /> Add measurement</button>
+                <button type="button" className="seller-secondary-button small" onClick={addMeasurement} disabled={!canAddMeasurement}><FiPlus /> Add measurement</button>
                 {measurementNameError && <p className="seller-form-error" role="alert">{measurementNameError}</p>}
               </div>
               {Object.keys(customMeasurements).length > 0 && (
@@ -319,7 +338,7 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
                   ))}</tbody>
                 </table>
               </div>
-              <p className="seller-table-note"><b>*</b> Primary measurement required for every size. Custom measurements are optional and do not affect customer recommendations.</p>
+              <p className="seller-table-note"><b>*</b> {isCustomCategory ? 'Every size needs a value for each measurement you add.' : 'Primary measurement required for every size. Custom measurements are optional and do not affect customer recommendations.'}</p>
             </section>
             {error && <div className="seller-form-error">{error}</div>}
           </div>

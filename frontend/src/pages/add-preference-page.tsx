@@ -9,7 +9,8 @@ import { useAuth } from '@/context/auth-context';
 import { useProfileSubject } from '@/context/profile-subject-context';
 import {
   CLOTHING_OPTIONS_BY_GENDER,
-  DEFAULT_MEASUREMENT_LABELS,
+  getStandardMeasurementKey,
+  isCustomClothingChoice,
   getClothingTemplate,
   normalizeClothingChoice,
   normalizeGender,
@@ -17,6 +18,7 @@ import {
   type CustomerGender,
   type MeasurementField,
 } from '@/lib/measurement';
+import { buildCustomClothingTemplates } from '@/lib/custom-clothing';
 import { saveCustomerMeasurementProfile } from '@/lib/customer-profile';
 import { saveFamilyMemberMeasurementProfile } from '@/lib/family-members';
 import {
@@ -27,6 +29,7 @@ import { convertMeasurementRecord, type MeasurementUnit } from '@/lib/measuremen
 import {
   buildFallbackOptions,
   extractMeasurementProfiles,
+  prefillMeasurements,
   type CustomerMeasurementProfile,
 } from '@/lib/recommendation-view';
 import { useRecommendationData } from '@/lib/use-recommendation-data';
@@ -1212,7 +1215,7 @@ export function AddPreferencePage() {
   const { brandCount } = useCatalogSummary();
   const { selectedSubject, profilesLoading } = useProfileSubject();
   const [searchParams] = useSearchParams();
-  const { profile } = useRecommendationData(user?.uid);
+  const { profile, brandRows } = useRecommendationData(user?.uid);
 
   const initialProfileKey = searchParams.get('profileKey');
   const isEditRequest = !!initialProfileKey;
@@ -1250,14 +1253,19 @@ export function AddPreferencePage() {
     null;
   const normalizedGender = chosenGender ?? storedGender;
 
+  const customTemplates = useMemo(() => buildCustomClothingTemplates(brandRows, normalizedGender), [brandRows, normalizedGender]);
+
   const options = useMemo(() => {
     const savedOptions = buildFallbackOptions(measurementProfiles);
     if (!normalizedGender) return savedOptions;
     const merged = new Map<string, (typeof savedOptions)[number]>();
     CLOTHING_OPTIONS_BY_GENDER[normalizedGender].forEach(o => merged.set(o.key, o));
+    for (const template of customTemplates.values()) {
+      merged.set(template.choice, { key: template.choice, label: template.label, subtitle: '' });
+    }
     savedOptions.forEach(o => { if (!merged.has(o.key)) merged.set(o.key, o); });
     return Array.from(merged.values());
-  }, [measurementProfiles, normalizedGender]);
+  }, [customTemplates, measurementProfiles, normalizedGender]);
   const savedChoiceKeys = useMemo(() => {
     const keys = new Set<ClothingChoice>();
     measurementProfiles.forEach((entry) => {
@@ -1271,8 +1279,12 @@ export function AddPreferencePage() {
     return options.filter((option) => !savedChoiceKeys.has(option.key));
   }, [initialChoice, isEditRequest, options, savedChoiceKeys]);
 
-  const template    = useMemo(() => getClothingTemplate(normalizedGender, choice), [choice, normalizedGender]);
+  const template = choice ? customTemplates.get(choice) ?? getClothingTemplate(normalizedGender, choice) : null;
+  const prefills = useMemo(() => template && normalizedGender
+    ? prefillMeasurements(measurementProfiles, template.fields, unit, normalizedGender)
+    : {}, [measurementProfiles, normalizedGender, template, unit]);
   const currentStep = template?.fields[stepIndex] ?? null;
+  const diagramKey = currentStep ? getStandardMeasurementKey(currentStep.key) : null;
 
   const subjectLabel  = selectedSubject?.type === 'family'
     ? `${selectedSubject.label} · ${selectedSubject.subtitle}` : 'your profile';
@@ -1346,6 +1358,11 @@ export function AddPreferencePage() {
     setPhase(initialChoice ? 'guide' : 'choose');
   }, [initialChoice, selectedSubject?.key, isEditRequest]);
 
+  useEffect(() => {
+    if (!template || (isEditRequest && !editFormReady)) return;
+    if (Object.keys(prefills).length) setMeasurements(current => ({ ...prefills, ...current }));
+  }, [editFormReady, isEditRequest, prefills, selectedSubject?.key, template]);
+
   const showError = (msg: string) => { setError(msg); setErrorKey(k => k + 1); };
 
   const goStep = (direction: 'fwd' | 'back', fn: () => void) => {
@@ -1354,7 +1371,9 @@ export function AddPreferencePage() {
 
   const persistMeasurements = async (measurementValues: Record<string, string>) => {
     if (!user || !template || !choice || !normalizedGender) return;
-    const cleanedMeasurements = sanitizeMeasurementValues(measurementValues);
+    const cleanedMeasurements = sanitizeMeasurementValues(Object.fromEntries(
+      template.fields.map(field => [field.key, measurementValues[field.key] ?? ''])
+    ));
     const preferredClothingLabel =
       options.find(o => o.key === choice)?.label ?? template.label;
     const measurementPayload = {
@@ -1371,7 +1390,7 @@ export function AddPreferencePage() {
     } else {
       await saveCustomerMeasurementProfile({ uid: user.uid, ...measurementPayload });
     }
-    navigate(returnPath);
+    navigate(!isEditRequest && isCustomClothingChoice(choice) ? `/app/explore?choice=${encodeURIComponent(choice)}` : returnPath);
   };
 
   const saveAfterValidation = async (measurementValues: Record<string, string>) => {
@@ -1424,10 +1443,13 @@ export function AddPreferencePage() {
   const handleSave = async () => {
     if (!user || !template || !choice || !normalizedGender) return;
     const cleanedMeasurements = sanitizeMeasurementValues(measurements);
-    const primaryKeys = template.fields.filter(f => f.isPrimary).map(f => f.key);
-    for (const key of primaryKeys) {
-      const p = Number.parseFloat(cleanedMeasurements[key] ?? '');
-      if (!Number.isFinite(p) || p <= 0) { showError(`${DEFAULT_MEASUREMENT_LABELS[key]} is required.`); return; }
+    for (const field of template.fields.filter(field => field.isPrimary)) {
+      const p = Number.parseFloat(cleanedMeasurements[field.key] ?? '');
+      if (!Number.isFinite(p) || p <= 0) { showError(`${field.label} is required.`); return; }
+    }
+    if (!Object.keys(cleanedMeasurements).length) {
+      showError('Enter at least one measurement.');
+      return;
     }
     try {
       setSaving(true); setError(null);
@@ -1742,7 +1764,7 @@ export function AddPreferencePage() {
                     <div
                       key={opt.key}
                       className={`ap-choice-card${choice === opt.key ? ' selected' : ''}`}
-                      onClick={() => setChoice(opt.key)}>
+                      onClick={() => { if (choice !== opt.key) setMeasurements({}); setChoice(opt.key); }}>
                       <div className="ap-check-circle"><Ico.Check /></div>
                       <div className="ap-choice-icon"><Ico.Bag /></div>
                       <div className="ap-choice-card-title">{opt.label}</div>
@@ -1807,7 +1829,7 @@ export function AddPreferencePage() {
 
                 {/* Guide card */}
                 <div className="ap-guide-card">
-                  <MeasurementFigureGuide gender={normalizedGender} field={currentStep.key} label={currentStep.label} />
+                  {diagramKey && <MeasurementFigureGuide gender={normalizedGender} field={diagramKey} label={currentStep.label} />}
                   <div className="ap-guide-cover">
                     <div className="ap-guide-cover-glow"/>
                     <div className="ap-guide-cover-grid"/>
@@ -1835,7 +1857,9 @@ export function AddPreferencePage() {
                     <button type="button" className={`ap-unit-btn${unit === 'cm' ? ' active' : ''}`} onClick={() => changeUnit('cm')}>Centimetres</button>
                     <button type="button" className={`ap-unit-btn${unit === 'in' ? ' active' : ''}`} onClick={() => changeUnit('in')}>Inches</button>
                   </div>
-                  <div className="ap-unit-note">Entered values convert automatically.</div>
+                  <div className="ap-unit-note">{prefills[currentStep.key] && measurements[currentStep.key] === prefills[currentStep.key]
+                    ? 'Filled from your saved measurements. You can edit it.'
+                    : 'Entered values convert automatically.'}</div>
                   <div className="ap-field-label">
                     Enter {currentStep.label.toLowerCase()}
                     <span className={`ap-field-badge ${currentStep.isPrimary ? 'required' : 'optional'}`}>

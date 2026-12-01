@@ -1857,7 +1857,7 @@ export function HomePage() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const {
-    profile, sellers, sections, categoryOptions, measurementProfiles,
+    profile, sellers, sections, categoryOptions, customTemplates, measurementProfiles,
     activeSectionKey, loading, error,
   } = useRecommendationData(user?.uid);
 
@@ -1898,7 +1898,7 @@ export function HomePage() {
     primaryMeasurementKeys.length > 0 &&
     savedMeasurementKeys.every((key) => primaryMeasurementKeys.includes(key));
   const selectedClothingLabel = selectedMeasurementProfile?.preferredClothingLabel ?? selectedSection?.label ?? 'this item';
-  const selectedTemplate = getClothingTemplate(
+  const selectedTemplate = customTemplates.get(selectedMeasurementProfile?.preferredClothing ?? '') ?? getClothingTemplate(
     normalizeGender(selectedMeasurementProfile?.gender),
     selectedMeasurementProfile?.preferredClothing,
   );

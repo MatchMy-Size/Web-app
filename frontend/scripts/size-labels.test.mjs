@@ -133,3 +133,39 @@ test('a single active chart keeps its size and repeated public labels remain dis
   assert.equal(withOne.brands[0].fits[0].recommendation.recommendedSize, 'M');
   assert.deepEqual(withBoth.brands[0].fits.map(fit => fit.label), ['Standard fit · Chart 1', 'Standard fit · Chart 2']);
 });
+
+test('a custom garment uses only the fields defined on the selected chart', () => {
+  const choice = 'custom:11111111-1111-4111-a111-111111111111';
+  const armhole = 'custom_11111111111111111111111111111111';
+  const customRow = row('custom-m', 'M', {
+    clothingType: choice, garmentName: 'Polo shirt', subCategory: 'Relaxed',
+    measurements: { chest: 91, [armhole]: 23 },
+    primaryMeasurementKeys: ['chest', armhole],
+    measurementDisplayNames: { chest: 'Chest', [armhole]: 'Armhole' },
+  });
+  const profile = {
+    ...customer, preferredClothing: choice, primaryMeasurementKeys: ['waist'],
+    measurements: { chest: 90, waist: 80, [armhole]: 22 },
+  };
+  const { recommendations } = buildBrandRecommendationResult({ customer: profile, brandRows: [customRow, row('standard', 'L')] });
+  assert.deepEqual(recommendations.map(item => item.id), ['custom-m']);
+  assert.deepEqual(recommendations[0].comparableMeasurements, ['Chest', 'Armhole']);
+  assert.equal(recommendations[0].subCategory, 'Polo shirt');
+  assert.equal(buildBrandRecommendationResult({
+    customer: { ...profile, measurements: { chest: 90 } }, brandRows: [customRow],
+  }).recommendations.length, 0);
+  assert.equal(buildBrandRecommendationResult({ customer, brandRows: [customRow] }).brands.length, 0);
+});
+
+test('reuses saved chest in the requested unit but keeps garment-specific length separate', async () => {
+  const { extractMeasurementProfiles, prefillMeasurements } = await server.ssrLoadModule('/src/lib/recommendation-view.ts');
+  const profiles = extractMeasurementProfiles({
+    gender: 'men', activeMeasurementProfileKey: 'men_tshirt',
+    measurementProfiles: {
+      men_tshirt: { measurements: { chest: 40, length: 26 }, unit: 'in' },
+      men_shirt: { measurements: { chest: 99 }, unit: 'cm' },
+    },
+  });
+  const fields = [{ key: 'chest', label: 'Chest' }, { key: 'length', label: 'Length' }, { key: 'waist', label: 'Waist' }];
+  assert.deepEqual(prefillMeasurements(profiles, fields, 'cm', 'men'), { chest: '101.6' });
+});
