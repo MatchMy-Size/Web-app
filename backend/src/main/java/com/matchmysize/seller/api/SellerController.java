@@ -55,7 +55,7 @@ public class SellerController {
     record SaveChartRequest(
         @NotBlank String department,
         @NotBlank String mainCategory,
-        @Size(max = 160) String subcategory,
+        @Size(max = 300) String subcategory,
         @NotBlank String unit,
         @NotBlank String measurementBasis,
         @NotEmpty List<@Valid SizeRowRequest> sizes,
