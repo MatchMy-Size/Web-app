@@ -14,7 +14,6 @@ import {
   normalizeGender,
   type ClothingChoice,
   type CustomerGender,
-  type MeasurementFieldKey,
 } from '@/lib/measurement';
 import {
   convertMeasurementRecord,
@@ -1300,8 +1299,9 @@ function categoryMeasurementParts(
   gender: CustomerGender | null,
   choice: ClothingChoice,
   savedProfile: CustomerMeasurementProfile | null,
+  customTemplate?: { fields: { key: string; label: string; isPrimary: boolean }[] },
 ) {
-  const template = getClothingTemplate(gender, choice);
+  const template = customTemplate ?? getClothingTemplate(gender, choice);
   if (template) {
     return template.fields.map(field => ({
       key: field.key,
@@ -1313,7 +1313,7 @@ function categoryMeasurementParts(
   const primaryKeys = savedProfile?.primaryMeasurementKeys ?? [];
   return Object.keys(savedProfile?.measurements ?? {}).map(key => ({
     key,
-    label: fallbackMeasurementLabel(key),
+    label: savedProfile?.measurementDisplayNames[key] ?? fallbackMeasurementLabel(key),
     isPrimary: primaryKeys.includes(key),
   }));
 }
@@ -1383,7 +1383,7 @@ export function MeasurementsPage() {
   const navigate = useNavigate();
   const { user }  = useAuth();
   const { selectedSubject } = useProfileSubject();
-  const { categoryOptions, measurementProfiles, normalizedGender, profile } = useRecommendationData(user?.uid);
+  const { categoryOptions, customTemplates, measurementProfiles, normalizedGender, profile } = useRecommendationData(user?.uid);
   const activeKey = typeof profile?.activeMeasurementProfileKey === 'string'
     ? profile.activeMeasurementProfileKey : null;
   const storedUnit: MeasurementUnit = profile?.unit === 'in' ? 'in' : 'cm';
@@ -1426,11 +1426,9 @@ export function MeasurementsPage() {
           sourceUnit,
           nextUnit,
         );
-        const primaryMeasurementKeys = entry.primaryMeasurementKeys.filter(
-          (key): key is MeasurementFieldKey => key in DEFAULT_MEASUREMENT_LABELS,
-        );
+        const primaryMeasurementKeys = entry.primaryMeasurementKeys;
         const measurementDisplayNames = Object.fromEntries(
-          Object.keys(convertedMeasurements).map(key => [key, fallbackMeasurementLabel(key)]),
+          Object.keys(convertedMeasurements).map(key => [key, entry.measurementDisplayNames[key] ?? fallbackMeasurementLabel(key)]),
         );
         const payload = {
           gender: normalizeGender(entry.gender),
@@ -1529,7 +1527,7 @@ export function MeasurementsPage() {
                   const savedProfile = measurementProfiles.find(p => p.preferredClothing === option.key) ?? null;
                   const isDefault  = !!savedProfile && savedProfile.profileKey === activeKey;
                   const cardGender = normalizeGender(savedProfile?.gender) ?? customerGender;
-                  const parts = categoryMeasurementParts(cardGender, option.key, savedProfile);
+                  const parts = categoryMeasurementParts(cardGender, option.key, savedProfile, customTemplates.get(option.key));
                   const statusLabel = isDefault ? 'Default' : savedProfile ? 'Added' : 'Add';
                   const savedCount = Object.keys(savedProfile?.measurements ?? {}).length;
                   const storedCardUnit: MeasurementUnit = savedProfile?.unit === 'in' ? 'in' : 'cm';

@@ -30,7 +30,7 @@ type CustomerMeasurementProfileInput = {
   measurementProfileKey?: string | null;
   unit: 'cm' | 'in';
   measurements: Record<string, unknown>;
-  primaryMeasurementKeys?: MeasurementFieldKey[];
+  primaryMeasurementKeys?: string[];
   measurementDisplayNames?: Record<string, string>;
   setAsActive?: boolean;
 };

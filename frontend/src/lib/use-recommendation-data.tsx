@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useProfileSubject } from '@/context/profile-subject-context';
 import { CLOTHING_OPTIONS_BY_GENDER, normalizeGender, type ClothingOption } from '@/lib/measurement';
+import { buildCustomClothingTemplates } from '@/lib/custom-clothing';
+import type { BrandSizeMeasurementRecord } from '@/lib/brand-size-measurements';
 import { fetchCatalogBootstrap } from '@/lib/catalog-api';
 import { buildBrandRecommendationResult } from '@/lib/size-recommendation';
 import type { SellerPublicProfile } from '@/lib/seller-public-profile';
@@ -24,7 +26,7 @@ export function useRecommendationData(
   options: UseRecommendationDataOptions = {}
 ) {
   const { selfProfile, selectedSubject, profilesLoading, profilesError } = useProfileSubject();
-  const [brandRows, setBrandRows] = useState<any[]>([]);
+  const [brandRows, setBrandRows] = useState<BrandSizeMeasurementRecord[]>([]);
   const [sellers, setSellers] = useState<Record<string, SellerPublicProfile>>({});
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -124,11 +126,16 @@ export function useRecommendationData(
       });
   }, [brandRows, measurementProfiles]);
 
+  const customTemplates = useMemo(() => buildCustomClothingTemplates(brandRows, effectiveGender), [brandRows, effectiveGender]);
+
   const categoryOptions = useMemo<ClothingOption[]>(() => {
     const savedOptions = buildFallbackOptions(measurementProfiles);
     if (effectiveGender) {
       const merged = new Map<string, ClothingOption>();
       CLOTHING_OPTIONS_BY_GENDER[effectiveGender].forEach((option) => merged.set(option.key, option));
+      for (const template of customTemplates.values()) {
+        merged.set(template.choice, { key: template.choice, label: template.label, subtitle: '' });
+      }
       savedOptions.forEach((option) => {
         if (!merged.has(option.key)) {
           merged.set(option.key, option);
@@ -137,7 +144,7 @@ export function useRecommendationData(
       return Array.from(merged.values());
     }
     return savedOptions;
-  }, [effectiveGender, measurementProfiles]);
+  }, [customTemplates, effectiveGender, measurementProfiles]);
 
   const normalizedGender = effectiveGender ?? normalizeGenderOrCategory(profile?.gender);
   const activeSectionKey = sections.find((section) => section.profileKey === activeProfileKey)?.profileKey ?? sections[0]?.profileKey ?? null;
@@ -146,6 +153,8 @@ export function useRecommendationData(
     profile,
     subject: options.subject === 'self' ? null : selectedSubject,
     sellers,
+    brandRows,
+    customTemplates,
     sections,
     categoryOptions,
     measurementProfiles,

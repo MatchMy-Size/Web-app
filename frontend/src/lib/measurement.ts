@@ -1,5 +1,10 @@
 export type CustomerGender = 'men' | 'women';
-export type ClothingChoice = 'shirt' | 'tshirt' | 'trouser' | 'short' | 'blouse' | 'dress';
+export type StandardClothingChoice = 'shirt' | 'tshirt' | 'trouser' | 'short' | 'blouse' | 'dress';
+export type CustomClothingChoice = `custom:${string}`;
+export type ClothingChoice = StandardClothingChoice | CustomClothingChoice;
+
+export const isCustomClothingChoice = (value: string | null | undefined): value is CustomClothingChoice =>
+  /^custom:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value ?? '');
 export type MeasurementFieldKey =
   | 'neck'
   | 'chest'
@@ -13,20 +18,20 @@ export type MeasurementFieldKey =
   | 'inseam'
   | 'outseam';
 
-export type MeasurementField = {
-  key: MeasurementFieldKey;
+export type MeasurementField<Key extends string = string> = {
+  key: Key;
   label: string;
   isPrimary: boolean;
   body: string;
   tip: string;
 };
 
-export type ClothingTemplate = {
+export type ClothingTemplate<Key extends string = string> = {
   profileKey: string;
   gender: CustomerGender;
   choice: ClothingChoice;
   label: string;
-  fields: MeasurementField[];
+  fields: MeasurementField<Key>[];
 };
 
 export type ClothingOption = {
@@ -49,6 +54,21 @@ export const DEFAULT_MEASUREMENT_LABELS: Record<MeasurementFieldKey, string> = {
   outseam: 'Outseam length',
 };
 
+const measurementToken = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export const getStandardMeasurementKey = (name: string): MeasurementFieldKey | null => {
+  const token = measurementToken(name);
+  if (token === 'hips') return 'hip';
+  if (token === 'shoulders') return 'shoulder';
+  return (Object.keys(DEFAULT_MEASUREMENT_LABELS) as MeasurementFieldKey[]).find(key =>
+    token === key || token === measurementToken(DEFAULT_MEASUREMENT_LABELS[key])
+  ) ?? null;
+};
+
+export const getBodyMeasurementGuide = (gender: CustomerGender, key: string) =>
+  templates.filter(template => template.gender === gender)
+    .flatMap(template => template.fields).find(field => field.key === key);
+
 export const CLOTHING_OPTIONS_BY_GENDER: Record<CustomerGender, ClothingOption[]> = {
   men: [
     { key: 'shirt', label: 'Shirt', subtitle: 'Formal and casual shirts' },
@@ -65,7 +85,7 @@ export const CLOTHING_OPTIONS_BY_GENDER: Record<CustomerGender, ClothingOption[]
   ],
 };
 
-const templates: ClothingTemplate[] = [
+const templates: ClothingTemplate<MeasurementFieldKey>[] = [
   {
     profileKey: 'men_shirt',
     gender: 'men',
@@ -173,7 +193,7 @@ const templates: ClothingTemplate[] = [
   },
 ];
 
-const templateMap: Record<string, ClothingTemplate> = Object.fromEntries(
+const templateMap: Record<string, ClothingTemplate<MeasurementFieldKey>> = Object.fromEntries(
   templates.map((template) => [template.profileKey, template]),
 );
 
@@ -188,6 +208,7 @@ export const normalizeGender = (value: string | null | undefined): CustomerGende
 
 export const normalizeClothingChoice = (value: string | null | undefined): ClothingChoice | null => {
   if (!value) return null;
+  if (isCustomClothingChoice(value)) return value;
 
   const normalized = value.toLowerCase().replace(/[^a-z]/g, '');
   if (normalized === 'tshirt' || normalized === 'tee' || normalized === 'teeshirt') return 'tshirt';
@@ -200,7 +221,7 @@ export const normalizeClothingChoice = (value: string | null | undefined): Cloth
 export const getClothingTemplate = (
   gender: CustomerGender | null | undefined,
   choice: ClothingChoice | null | undefined,
-): ClothingTemplate | null => {
+): ClothingTemplate<MeasurementFieldKey> | null => {
   if (!gender || !choice) return null;
   return templateMap[`${gender}_${choice}`] ?? null;
 };

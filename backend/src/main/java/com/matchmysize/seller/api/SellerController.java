@@ -54,14 +54,15 @@ public class SellerController {
 
     record SaveChartRequest(
         @NotBlank String department,
-        @NotBlank String mainCategory,
+        @Size(max = 80) String mainCategory,
         @Size(max = 300) String subcategory,
         @NotBlank String unit,
         @NotBlank String measurementBasis,
         @NotEmpty List<@Valid SizeRowRequest> sizes,
         UUID customCategoryId,
         @Size(max = 80) String newCategoryName,
-        @Size(max = 12) Map<@Pattern(regexp = "custom_[a-f0-9]{32}") String, @NotBlank @Size(max = 60) String> customMeasurements
+        @Size(max = 300) String publicCategoryName,
+        @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}|neck|chest|bust|shoulder|sleeve|length|waist|hip|thigh|inseam|outseam") String, @NotBlank @Size(max = 60) String> customMeasurements
     ) {}
 
     private final IdentityService identities;
@@ -158,6 +159,7 @@ public class SellerController {
             )).toList(),
             request.customCategoryId(),
             request.newCategoryName(),
+            request.publicCategoryName(),
             request.customMeasurements()
         );
     }

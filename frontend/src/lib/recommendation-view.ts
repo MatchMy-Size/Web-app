@@ -1,6 +1,8 @@
+import { convertMeasurementValue, type MeasurementUnit } from '@/lib/measurement-units';
 import {
   CLOTHING_OPTIONS_BY_GENDER,
   normalizeClothingChoice,
+  getStandardMeasurementKey,
   type ClothingChoice,
   type ClothingOption,
 } from '@/lib/measurement';
@@ -22,6 +24,7 @@ export type CustomerProfileData = {
   preferredClothingLabel?: string | null;
   primaryMeasurementKeys?: string[] | null;
   measurementProfiles?: Record<string, unknown> | null;
+  measurementDisplayNames?: Record<string, string> | null;
   activeMeasurementProfileKey?: string | null;
   familyMembers?: Record<string, unknown> | null;
 };
@@ -35,6 +38,7 @@ export type CustomerMeasurementProfile = {
   measurements: Record<string, unknown>;
   averagePoint: number | null;
   primaryMeasurementKeys: string[];
+  measurementDisplayNames: Record<string, string>;
 };
 
 export type RecommendationSection = {
@@ -150,6 +154,7 @@ export const extractMeasurementProfiles = (customer: CustomerProfileData): Custo
       measurements,
       averagePoint: toNumber(profile.averagePoint),
       primaryMeasurementKeys: toStringArray(profile.primaryMeasurementKeys),
+      measurementDisplayNames: readMeasurementLabels(profile.measurementDisplayNames),
     });
   });
 
@@ -167,6 +172,7 @@ export const extractMeasurementProfiles = (customer: CustomerProfileData): Custo
       measurements: customer.measurements,
       averagePoint: toNumber(customer.averagePoint),
       primaryMeasurementKeys: toStringArray(customer.primaryMeasurementKeys),
+      measurementDisplayNames: readMeasurementLabels(customer.measurementDisplayNames),
     });
   }
 
@@ -179,6 +185,41 @@ export const extractMeasurementProfiles = (customer: CustomerProfileData): Custo
 
   return profiles;
 };
+
+function readMeasurementLabels(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+const garmentSpecificKeys = new Set(['length', 'sleeve', 'inseam', 'outseam']);
+
+function reusableMeasurement(key: string, label?: string) {
+  const standard = getStandardMeasurementKey(key) ?? getStandardMeasurementKey(label ?? '');
+  if (standard) return garmentSpecificKeys.has(standard) ? null : standard;
+  return label?.trim().toLowerCase() || key;
+}
+
+export function prefillMeasurements(
+  profiles: CustomerMeasurementProfile[],
+  fields: { key: string; label: string }[],
+  unit: MeasurementUnit,
+  gender: string
+): Record<string, string> {
+  const values = new Map<string, string>();
+  for (const profile of profiles) {
+    if (normalizeGenderOrCategory(profile.gender) !== normalizeGenderOrCategory(gender)) continue;
+    for (const [key, raw] of Object.entries(profile.measurements)) {
+      const identity = reusableMeasurement(key, profile.measurementDisplayNames[key]);
+      if (!identity || values.has(identity) || !Number.isFinite(Number(raw)) || Number(raw) <= 0) continue;
+      values.set(identity, convertMeasurementValue(String(raw), profile.unit === 'in' ? 'in' : 'cm', unit));
+    }
+  }
+  return Object.fromEntries(fields.flatMap(field => {
+    const identity = reusableMeasurement(field.key, field.label);
+    const value = identity ? values.get(identity) : undefined;
+    return value === undefined ? [] : [[field.key, value]];
+  }));
+}
 
 export const buildFallbackOptions = (profiles: CustomerMeasurementProfile[]): ClothingOption[] => {
   const seen = new Set<ClothingChoice>();
