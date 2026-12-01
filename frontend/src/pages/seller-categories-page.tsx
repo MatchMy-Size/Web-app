@@ -267,7 +267,15 @@ function SizeChartModal({ chart, categories, onClose, onSaved }: {
                 </label>
                 <p className="seller-grid-wide seller-size-system-help">Only you can see this category name. The template sets the measurement fields and the garment type customers can match against.</p>
               </>}
-              <label><span>Fit / product line <small>Shown to customers</small></span><input value={subcategory} onChange={event => setSubcategory(event.target.value)} placeholder="e.g. Slim fit, Formal, Core line" /></label>
+              <label>
+                <span>Fit / product line <small>Shown to customers</small></span>
+                <input
+                  value={subcategory}
+                  onChange={event => setSubcategory(event.target.value)}
+                  maxLength={300}
+                  placeholder="e.g. Slim fit, Formal, Core line"
+                />
+              </label>
               <label><span>Input unit</span><select value={unit} onChange={event => changeUnit(event.target.value as Unit)}><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label>
               <label className="seller-grid-wide"><span>Measurement basis</span><div className="seller-segmented"><button type="button" className={basis === 'BODY' ? 'active' : ''} onClick={() => setBasis('BODY')}><strong>Body measurements</strong><small>Chart describes the wearer</small></button><button type="button" className={basis === 'GARMENT' ? 'active' : ''} onClick={() => setBasis('GARMENT')}><strong>Garment measurements</strong><small>Chart includes clothing ease</small></button></div></label>
             </div></section>
