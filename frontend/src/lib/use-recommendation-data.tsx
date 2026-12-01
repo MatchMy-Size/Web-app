@@ -118,6 +118,7 @@ export function useRecommendationData(
           choice: profileEntry.preferredClothing,
           label: profileEntry.preferredClothingLabel,
           recommendations: result.recommendations,
+          brands: result.brands,
           status: result.status,
         };
       });

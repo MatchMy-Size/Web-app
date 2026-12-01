@@ -43,6 +43,59 @@ test('available sizes include the whole active chart and keep equal values in di
   assert.deepEqual(recommendations[0].availableSizes, ['UK 10', 'US 10', 'EU 38']);
 });
 
+test('an archived chart cannot be recommended, even when its size is an exact match', () => {
+  const archived = [
+    row('archived-m', 'M', { sizeChartId: 'archived-chart', isActive: false }),
+    row('archived-l', 'L', { sizeChartId: 'archived-chart', isActive: false }),
+  ];
+  const active = row('active-l', 'L', { measurements: { bust: 92 } });
+  const result = buildBrandRecommendationResult({ customer, brandRows: [...archived, active] });
+  assert.deepEqual(result.recommendations.map(item => item.id), ['active-l']);
+  assert.deepEqual(buildBrandRecommendationResult({ customer, brandRows: archived }).recommendations, []);
+});
+
+test('an undersized bust cannot win or become a fallback recommendation', () => {
+  const tooSmall = row('too-small', 'S', { measurements: { bust: 75 } });
+  const rejected = buildBrandRecommendationResult({ customer, brandRows: [tooSmall] });
+  assert.equal(rejected.status, 'no-reliable-match');
+  assert.deepEqual(rejected.recommendations, []);
+
+  const larger = row('larger', 'M', { measurements: { bust: 94 } });
+  const result = buildBrandRecommendationResult({ customer, brandRows: [tooSmall, larger] });
+  assert.deepEqual(result.recommendations.map(item => item.id), ['larger']);
+});
+
+test('an exact waist match cannot make up for trousers that are too narrow at the hip', () => {
+  const result = buildBrandRecommendationResult({
+    customer: { ...customer, preferredClothing: 'trouser', measurements: { waist: 76, hip: 100 }, primaryMeasurementKeys: ['waist'] },
+    brandRows: [row('narrow-hip', '30', { clothingType: 'trouser', measurements: { waist: 76, hip: 92 } })],
+  });
+  assert.equal(result.status, 'no-reliable-match');
+  assert.deepEqual(result.recommendations, []);
+});
+
+test('the body chart tolerance does not apply to finished garment dimensions or override unit conversion', () => {
+  const chart = row('inches', 'M', { unit: 'in', measurements: { bust: 35 } });
+  const { recommendations: bodyMatches } = buildBrandRecommendationResult({
+    customer, brandRows: [{ ...chart, measurementBasis: 'BODY' }],
+  });
+  assert.equal(bodyMatches[0].recommendedSize, 'M');
+
+  const { recommendations: garmentMatches } = buildBrandRecommendationResult({
+    customer, brandRows: [{ ...chart, measurementBasis: 'GARMENT' }],
+  });
+  assert.deepEqual(garmentMatches, []);
+});
+
+test('a matching preferred length alone cannot produce a T-shirt size', () => {
+  const result = buildBrandRecommendationResult({
+    customer: { ...customer, preferredClothing: 'tshirt', measurements: { bust: 90, length: 65 }, primaryMeasurementKeys: ['bust', 'length'] },
+    brandRows: [row('length-only', 'M', { clothingType: 'tshirt', measurements: { length: 65 } })],
+  });
+  assert.equal(result.status, 'no-reliable-match');
+  assert.deepEqual(result.recommendations, []);
+});
+
 test('sizing-system labels do not change measurement-based matching', () => {
   const plain = buildBrandRecommendationResult({ customer, brandRows: [row('size-1', '10')] });
   const labeled = buildBrandRecommendationResult({ customer, brandRows: [row('size-1', 'UK 10')] });
@@ -54,4 +107,29 @@ test('existing letter sizes and catalog records without a chart ID remain readab
   const { recommendations } = buildBrandRecommendationResult({ customer, brandRows: [row('legacy', 'M', { sizeChartId: null })] });
   assert.equal(recommendations[0].recommendedSize, 'M');
   assert.deepEqual(recommendations[0].availableSizes, ['M']);
+});
+
+test('a brand keeps every active fit and each fit recommends from its own chart', () => {
+  const { brands } = buildBrandRecommendationResult({ customer, limit: 1, brandRows: [
+    row('regular-s', 'S', { subCategory: 'Regular fit', measurements: { bust: 85 }, sizeKey: 1 }),
+    row('regular-m', 'M', { subCategory: 'Regular fit', measurements: { bust: 91 }, sizeKey: 2 }),
+    row('oversized-s', 'S', { sizeChartId: 'oversized', subCategory: 'Oversized fit', measurements: { bust: 96 }, sizeKey: 1 }),
+    row('narrow', 'M', { sizeChartId: 'fitted', subCategory: 'Fitted', measurements: { bust: 70 } }),
+    row('archived', 'L', { sizeChartId: 'archived', subCategory: 'Outlet', isActive: false }),
+  ] });
+  assert.equal(brands.length, 1);
+  assert.deepEqual(brands[0].fits.map(fit => [fit.label, fit.recommendation?.recommendedSize]), [
+    ['Fitted', undefined], ['Oversized fit', 'S'], ['Regular fit', 'M'],
+  ]);
+  assert.deepEqual(brands[0].fits[2].recommendation.availableSizes, ['S', 'M']);
+});
+
+test('a single active chart keeps its size and repeated public labels remain distinguishable', () => {
+  const single = row('first-m', 'M');
+  const second = row('second-l', 'L', { sizeChartId: 'chart-b' });
+  const withOne = buildBrandRecommendationResult({ customer, brandRows: [single] });
+  const withBoth = buildBrandRecommendationResult({ customer, brandRows: [single, second] });
+  assert.equal(withOne.brands[0].fits.length, 1);
+  assert.equal(withOne.brands[0].fits[0].recommendation.recommendedSize, 'M');
+  assert.deepEqual(withBoth.brands[0].fits.map(fit => fit.label), ['Standard fit · Chart 1', 'Standard fit · Chart 2']);
 });

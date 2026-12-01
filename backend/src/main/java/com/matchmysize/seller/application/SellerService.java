@@ -52,7 +52,8 @@ public class SellerService {
         String measurementBasis,
         List<SizeInput> sizes,
         UUID customCategoryId,
-        String newCategoryName
+        String newCategoryName,
+        Map<String, String> customMeasurements
     ) {}
     public record SizeResponse(
         String catalogId,
@@ -73,7 +74,8 @@ public class SellerService {
         List<String> measurementKeys,
         List<String> primaryMeasurementKeys,
         List<SizeResponse> sizes,
-        ChartCategory customCategory
+        ChartCategory customCategory,
+        Map<String, String> customMeasurements
     ) {}
 
     private record MeasurementSpec(List<String> keys, List<String> primaryKeys) {}
@@ -239,13 +241,21 @@ public class SellerService {
             ? new LinkedHashSet<>(sellers.findCatalogIds(appUser.id(), chartId))
             : Set.<String>of();
 
+        // Older clients omit this field. Keep the custom columns and their values when they edit a chart.
+        var legacyRows = updating && command.customMeasurements() == null
+            ? sellers.findActiveCatalog(appUser.id()).stream().filter(row -> row.chartId().equals(chartId)).toList()
+            : List.<SellerRepository.CatalogRow>of();
+        var customLabels = command.customMeasurements() == null
+            ? (legacyRows.isEmpty() ? Map.<String, String>of() : customMeasurementLabels(legacyRows.getFirst().rawData()))
+            : validateCustomMeasurementLabels(command.customMeasurements(), spec.keys());
+
         for (int index = 0; index < command.sizes().size(); index++) {
             var size = command.sizes().get(index);
             var sizeValue = requiredText(size.sizeLabel(), "Every row needs a size value.");
             var sizeSystem = optionalText(size.sizeSystem());
             if (sizeSystem != null) sizeSystem = sizeSystem.toUpperCase(Locale.ROOT);
             var sizeLabel = sizeSystem == null ? sizeValue : sizeSystem + " " + sizeValue;
-            var measurements = normalizeMeasurements(size.measurements(), inputUnit, spec);
+            var measurements = normalizeMeasurements(size.measurements(), inputUnit, spec.keys());
             var hasPrimary = spec.primaryKeys().stream().anyMatch(measurements::containsKey);
             if (!hasPrimary) {
                 throw new ApiException(
@@ -258,6 +268,17 @@ public class SellerService {
             var catalogId = requestedId != null && existingIds.contains(requestedId)
                 ? requestedId
                 : "seller_" + UUID.randomUUID().toString().replace("-", "");
+            var customValues = new LinkedHashMap<String, Object>();
+            for (var legacyRow : legacyRows) {
+                if (legacyRow.catalogId().equals(requestedId)) {
+                    if (legacyRow.rawData().get("customMeasurementValues") instanceof Map<?, ?>) {
+                        customValues.putAll(jsonMaps.asMap(legacyRow.rawData().get("customMeasurementValues")));
+                    }
+                    break;
+                }
+            }
+            customValues.putAll(normalizeMeasurements(size.measurements(), inputUnit, customLabels.keySet()));
+
             var average = MeasurementUnits.average(measurements);
             var raw = new LinkedHashMap<String, Object>();
             raw.put("brandName", brandName);
@@ -277,6 +298,10 @@ public class SellerService {
             raw.put("measurementKeys", spec.keys());
             raw.put("primaryMeasurementKeys", spec.primaryKeys());
             raw.put("measurementBasis", basis);
+            if (!customLabels.isEmpty()) {
+                raw.put("customMeasurementLabels", customLabels);
+                raw.put("customMeasurementValues", customValues);
+            }
             raw.put("sellerUid", sourceAccountId);
             raw.put("sellerRef", "users/" + sourceAccountId);
             raw.put("logoUrl", logoUrl);
@@ -311,14 +336,50 @@ public class SellerService {
     private Map<String, Object> normalizeMeasurements(
         Map<String, Object> input,
         String unit,
-        MeasurementSpec spec
+        Iterable<String> keys
     ) {
         if (input == null) return Map.of();
         var allowed = new LinkedHashMap<String, Object>();
-        spec.keys().forEach(key -> {
+        keys.forEach(key -> {
             if (input.containsKey(key)) allowed.put(key, input.get(key));
         });
         return MeasurementUnits.toCentimetres(allowed, unit);
+    }
+
+    private Map<String, String> validateCustomMeasurementLabels(Map<String, String> fields, List<String> standardKeys) {
+        var names = new LinkedHashSet<String>();
+        standardKeys.forEach(key -> names.add(measurementNameKey(key)));
+        var labels = new LinkedHashMap<String, String>();
+        fields.forEach((key, value) -> {
+            var label = requiredText(value, "Enter a name for each custom measurement.");
+            if (!names.add(measurementNameKey(label))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "duplicate_measurement", "Measurement names must be unique within the chart.");
+            }
+            labels.put(key, label);
+        });
+        return labels;
+    }
+
+    private String measurementNameKey(String label) {
+        return label.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+    }
+
+    private Map<String, String> customMeasurementLabels(Map<String, Object> raw) {
+        var labels = new LinkedHashMap<String, String>();
+        if (raw.get("customMeasurementLabels") instanceof Map<?, ?> fields) {
+            fields.forEach((key, label) -> {
+                if (key instanceof String id && label instanceof String name) labels.put(id, name);
+            });
+        }
+        return labels;
+    }
+
+    private Map<String, Object> sellerMeasurements(Map<String, Object> raw) {
+        var measurements = new LinkedHashMap<>(jsonMaps.asMap(raw.get("measurements")));
+        if (raw.get("customMeasurementValues") instanceof Map<?, ?>) {
+            measurements.putAll(jsonMaps.asMap(raw.get("customMeasurementValues")));
+        }
+        return measurements;
     }
 
     private SizeChartResponse chartResponse(List<SellerRepository.CatalogRow> rows) {
@@ -347,9 +408,10 @@ public class SellerService {
                 text(row.rawData().get("sizeSystem")),
                 row.sizeKey(),
                 row.averagePoint(),
-                jsonMaps.asMap(row.rawData().get("measurements"))
+                sellerMeasurements(row.rawData())
             )).toList(),
-            first.customCategory()
+            first.customCategory(),
+            customMeasurementLabels(firstRaw)
         );
     }
 

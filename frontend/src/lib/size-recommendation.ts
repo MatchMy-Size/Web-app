@@ -53,8 +53,23 @@ export type RecommendationStatus =
   | 'no-comparable-key-measurements'
   | 'no-reliable-match';
 
+export type BrandFitOption = {
+  id: string;
+  label: string;
+  recommendation: BrandRecommendation | null;
+};
+
+export type BrandFitGroup = {
+  id: string;
+  brand: string;
+  sellerUserId: string | null;
+  imageUrl: string | null;
+  fits: BrandFitOption[];
+};
+
 export type BrandRecommendationResult = {
   recommendations: BrandRecommendation[];
+  brands: BrandFitGroup[];
   status: RecommendationStatus;
 };
 
@@ -81,6 +96,36 @@ type RankedRecommendation = BrandRecommendation & {
 // returned as "no reliable match", rather than a misleading lowest-ranked size.
 export const MINIMUM_RELIABLE_MATCH_SCORE = 60;
 const SHIRT_HIGH_CONFIDENCE_KEYS = new Set(['chest', 'shoulder']);
+
+// These dimensions constrain fit. Length and sleeve preferences are scored
+// separately and do not count as evidence that the garment fits around the body.
+const FIT_CRITICAL_KEYS: Record<Exclude<ClothingChoice, 'unknown'>, readonly string[]> = {
+  shirt: ['neck', 'chest', 'bust'],
+  tshirt: ['chest', 'bust'],
+  blouse: ['bust', 'chest', 'waist'],
+  dress: ['bust', 'chest', 'waist', 'hip'],
+  trouser: ['waist', 'hip', 'thigh'],
+  short: ['waist', 'hip', 'thigh'],
+};
+
+function passesCriticalFitCheck(
+  clothing: ClothingChoice,
+  customer: NumericMeasurements,
+  chart: NumericMeasurements,
+  basis: BrandSizeMeasurementRecord['measurementBasis']
+) {
+  if (clothing === 'unknown') return true;
+
+  const comparableKeys = FIT_CRITICAL_KEYS[clothing].filter(key => key in customer && key in chart);
+  if (!comparableKeys.length) return false;
+
+  return comparableKeys.every(key => {
+    // Pilot tolerances for body-size chart points. Finished garment dimensions
+    // must at least clear the body measurement. This floor does not model ease.
+    const toleranceCm = basis === 'GARMENT' ? 0 : key === 'neck' ? 1 : 2;
+    return Number((customer[key] - chart[key]).toFixed(2)) <= toleranceCm;
+  });
+}
 
 const CLOTHING_LABELS: Record<Exclude<ClothingChoice, 'unknown'>, string> = {
   shirt: 'Shirt',
@@ -618,6 +663,7 @@ export const buildBrandRecommendationResult = ({
   if (!Object.keys(customerMeasurements).length) {
     return {
       recommendations: [],
+      brands: [],
       status: 'missing-measurements',
     };
   }
@@ -626,8 +672,11 @@ export const buildBrandRecommendationResult = ({
   const customerPrimaryKeys = normalizeStringArray(customer.primaryMeasurementKeys);
 
   type Candidate = RankedRecommendation & {
-    groupKey: string;
+    brandKey: string;
+    chartKey: string;
+    fitLabel: string;
     fitsAllPrimary: boolean;
+    passesFitCheck: boolean;
   };
 
   const sortByRank = (left: Candidate, right: Candidate) => {
@@ -735,7 +784,13 @@ export const buildBrandRecommendationResult = ({
         'unknown'
           ? normalizeClothingChoice(firstText(entry.clothingType, entry.subCategory, entry.name))
           : inferNormalizedClothingFromId(entry.id);
-      const groupKey = `${sellerUserId ?? 'unknown'}|${groupGender}|${groupClothing}`;
+      const brandKey = sellerUserId ?? `brand:${brand.trim().toLowerCase()}`;
+      const fitLabel = firstText(entry.subCategory) ?? 'Standard fit';
+      const chartKey = entry.sizeChartId
+        ? `${brandKey}|chart:${entry.sizeChartId}`
+        : `${brandKey}|legacy:${groupGender}|${groupClothing}|${fitLabel.toLowerCase()}`;
+      const fitClothing = groupClothing === 'unknown' ? normalizeClothingChoice(customer.preferredClothing) : groupClothing;
+      const passesFitCheck = passesCriticalFitCheck(fitClothing, customerMeasurements, brandMeasurements, entry.measurementBasis);
 
       const expectedPrimaryKeys = getExpectedPrimaryKeys(
         customerMeasurements,
@@ -818,95 +873,107 @@ export const buildBrandRecommendationResult = ({
         sellerUserId,
         rankPrimaryCoverage: primaryResult.coverage,
         rankPrimaryScore: primaryResult.score ?? 0,
-        groupKey,
+        brandKey,
+        chartKey,
+        fitLabel,
         fitsAllPrimary,
+        passesFitCheck,
       } satisfies Candidate;
-    })
-    .filter((entry) => entry.groupKey !== undefined);
-
-  // A chart with no comparable key cannot produce a size recommendation. It is
-  // still returned as an informational card so the customer can see why the
-  // specific brand is unavailable for their selected measurement profile.
-  const comparableCandidates = candidates.filter(
-    (entry) => entry.primaryExpectedCount > 0 && entry.primaryMatchedCount > 0
-  );
-  const unavailableCandidates = candidates.filter(
-    (entry) => entry.primaryExpectedCount > 0 && entry.primaryMatchedCount === 0
-  );
-
-  // Never surface a "closest" result when its calculated fit is too weak to be
-  // useful. A weak score must become a no-recommendation state instead.
-  const reliableCandidates = comparableCandidates.filter(
-    (entry) => entry.matchScore >= MINIMUM_RELIABLE_MATCH_SCORE
-  );
-
-  const selectChartWinners = (entries: Candidate[]) => {
-    const grouped = new Map<string, Candidate[]>();
-    for (const entry of entries) {
-      const current = grouped.get(entry.groupKey);
-      if (current) {
-        current.push(entry);
-      } else {
-        grouped.set(entry.groupKey, [entry]);
-      }
-    }
-
-    return Array.from(grouped.values()).map((group) => {
-      const fitting = group.filter((entry) => entry.fitsAllPrimary);
-
-      if (fitting.length) {
-        return fitting
-          .slice()
-          .sort((left, right) => {
-            const keyOrder = sortBySizeKeyAsc(left, right);
-            if (keyOrder !== 0) return keyOrder;
-            return sortByRank(left, right);
-          })[0];
-      }
-
-      return group
-        .slice()
-        .sort((left, right) => {
-          const rankOrder = sortByRank(left, right);
-          if (rankOrder !== 0) return rankOrder;
-          return sortBySizeKeyDesc(left, right);
-        })[0];
     });
-  };
 
-  const rankedRecommendations = selectChartWinners(reliableCandidates)
-    .slice()
-    .sort(sortByRank)
-    .map((entry) => ({ ...entry, availability: 'recommended' as const }));
-  const unavailableNotices = selectChartWinners(unavailableCandidates)
-    .slice()
-    .sort(sortByRank)
-    .map((entry) => ({ ...entry, availability: 'primary-measurement-unavailable' as const }));
+  const toRecommendation = ({
+    brandKey: _brandKey,
+    chartKey: _chartKey,
+    fitLabel: _fitLabel,
+    fitsAllPrimary: _fits,
+    rankPrimaryCoverage: _coverage,
+    rankPrimaryScore: _score,
+    passesFitCheck: _passesFitCheck,
+    ...item
+  }: Candidate): BrandRecommendation => item;
 
-  const visibleResults = [...rankedRecommendations, ...unavailableNotices].slice(0, limit);
-
-  if (!visibleResults.length) {
-    return {
-      recommendations: [],
-      status: comparableCandidates.length ? 'no-reliable-match' : 'no-comparable-key-measurements',
-    };
+  const charts = new Map<string, Candidate[]>();
+  for (const candidate of candidates) {
+    const chart = charts.get(candidate.chartKey);
+    if (chart) chart.push(candidate);
+    else charts.set(candidate.chartKey, [candidate]);
   }
 
+  type ChartResult = { chart: Candidate; winner: Candidate | null };
+  const chartsByBrand = new Map<string, ChartResult[]>();
+  let hasComparableChart = false;
+  for (const chart of charts.values()) {
+    const comparable = chart.filter(entry => entry.primaryMatchedCount > 0);
+    const reliable = comparable.filter(entry => entry.passesFitCheck && entry.matchScore >= MINIMUM_RELIABLE_MATCH_SCORE);
+    const fitting = reliable.filter(entry => entry.fitsAllPrimary);
+    if (comparable.length) hasComparableChart = true;
+
+    let winner: Candidate | null = null;
+    if (fitting.length) {
+      winner = fitting.sort((a, b) => sortBySizeKeyAsc(a, b) || sortByRank(a, b))[0];
+    } else if (reliable.length) {
+      winner = reliable.sort((a, b) => sortByRank(a, b) || sortBySizeKeyDesc(a, b))[0];
+    } else if (!comparable.length) {
+      winner = chart.filter(entry => entry.primaryExpectedCount > 0).sort(sortByRank)[0] ?? null;
+    }
+
+    const brandKey = chart[0].brandKey;
+    const result = { chart: chart[0], winner };
+    const brand = chartsByBrand.get(brandKey);
+    if (brand) brand.push(result);
+    else chartsByBrand.set(brandKey, [result]);
+  }
+
+  const brandResults = [...chartsByBrand.values()].map(results => {
+    const winners = results.flatMap(result => result.winner ? [result.winner] : []);
+    const recommended = winners.filter(item => item.availability === 'recommended').sort(sortByRank);
+    const summary = recommended[0] ?? winners.sort(sortByRank)[0] ?? null;
+    const { chart } = results[0];
+    const fitNameCounts = new Map<string, number>();
+    for (const { chart } of results) {
+      const nameKey = chart.fitLabel.toLowerCase();
+      fitNameCounts.set(nameKey, (fitNameCounts.get(nameKey) ?? 0) + 1);
+    }
+    const seenFitNames = new Map<string, number>();
+    const fits = results
+      .sort((a, b) => a.chart.fitLabel.localeCompare(b.chart.fitLabel) || a.chart.chartKey.localeCompare(b.chart.chartKey))
+      .map(({ chart, winner }) => {
+        const nameKey = chart.fitLabel.toLowerCase();
+        const duplicates = fitNameCounts.get(nameKey) ?? 0;
+        const position = (seenFitNames.get(nameKey) ?? 0) + 1;
+        seenFitNames.set(nameKey, position);
+        return {
+          id: chart.chartKey,
+          label: duplicates > 1 ? `${chart.fitLabel} · Chart ${position}` : chart.fitLabel,
+          recommendation: winner ? toRecommendation(winner) : null,
+        };
+      });
+
+    return {
+      summary,
+      brand: {
+        id: chart.brandKey,
+        brand: chart.brand,
+        sellerUserId: chart.sellerUserId,
+        imageUrl: (summary ?? chart).imageUrl,
+        fits,
+      } satisfies BrandFitGroup,
+    };
+  });
+
+  const priority = (result: Candidate | null) => result?.availability === 'recommended' ? 2 : result ? 1 : 0;
+  brandResults.sort((a, b) =>
+    priority(b.summary) - priority(a.summary) ||
+    (a.summary && b.summary ? sortByRank(a.summary, b.summary) : a.brand.brand.localeCompare(b.brand.brand))
+  );
+  const visible = brandResults.slice(0, limit);
+
   return {
-    recommendations: visibleResults.map(
-      ({
-        groupKey: _groupKey,
-        fitsAllPrimary: _fits,
-        rankPrimaryCoverage: _coverage,
-        rankPrimaryScore: _score,
-        ...item
-      }) => item
-    ),
-    status: rankedRecommendations.length
+    brands: visible.map(result => result.brand),
+    recommendations: visible.flatMap(result => result.summary ? [toRecommendation(result.summary)] : []),
+    status: brandResults.some(result => result.summary?.availability === 'recommended')
       ? 'ready'
-      : comparableCandidates.length
-        ? 'no-reliable-match'
-        : 'no-comparable-key-measurements',
+      : hasComparableChart ? 'no-reliable-match' : 'no-comparable-key-measurements',
   };
 };
 

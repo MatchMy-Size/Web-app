@@ -51,6 +51,7 @@ export type SellerSizeChart = {
   primaryMeasurementKeys: string[];
   sizes: SellerSizeRow[];
   customCategory?: SellerChartCategory | null;
+  customMeasurements?: Record<string, string>;
 };
 
 export type SaveSellerSizeChart = {
@@ -58,6 +59,7 @@ export type SaveSellerSizeChart = {
   mainCategory: string;
   customCategoryId?: string;
   newCategoryName?: string;
+  customMeasurements?: Record<string, string>;
   subcategory?: string;
   unit: 'cm' | 'in';
   measurementBasis: 'BODY' | 'GARMENT';

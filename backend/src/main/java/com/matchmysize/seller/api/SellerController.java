@@ -14,6 +14,7 @@ import com.matchmysize.shared.api.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -59,7 +60,8 @@ public class SellerController {
         @NotBlank String measurementBasis,
         @NotEmpty List<@Valid SizeRowRequest> sizes,
         UUID customCategoryId,
-        @Size(max = 80) String newCategoryName
+        @Size(max = 80) String newCategoryName,
+        @Size(max = 12) Map<@Pattern(regexp = "custom_[a-f0-9]{32}") String, @NotBlank @Size(max = 60) String> customMeasurements
     ) {}
 
     private final IdentityService identities;
@@ -155,7 +157,8 @@ public class SellerController {
                 size.measurements()
             )).toList(),
             request.customCategoryId(),
-            request.newCategoryName()
+            request.newCategoryName(),
+            request.customMeasurements()
         );
     }
 }
