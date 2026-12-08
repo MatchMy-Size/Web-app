@@ -9,7 +9,6 @@ import com.matchmysize.identity.application.IdentityService;
 import com.matchmysize.seller.application.SellerService;
 import com.matchmysize.seller.application.SellerService.SaveChartCommand;
 import com.matchmysize.seller.application.SellerService.SizeInput;
-import com.matchmysize.seller.infrastructure.SellerRepository.ChartCategory;
 import com.matchmysize.shared.api.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -54,14 +53,16 @@ public class SellerController {
 
     record SaveChartRequest(
         @NotBlank String department,
-        @Size(max = 80) String mainCategory,
+        @NotBlank @Size(max = 80) String mainCategory,
+        @NotBlank @Size(max = 160) String productName,
+        @Size(max = 12) List<@NotBlank @Size(max = 60) String> searchTags,
+        @NotEmpty @Size(max = 11) List<@NotBlank String> measurementKeys,
+        @NotBlank String primaryMeasurementKey,
         @Size(max = 300) String subcategory,
         @NotBlank String unit,
         @NotBlank String measurementBasis,
         @NotEmpty List<@Valid SizeRowRequest> sizes,
-        UUID customCategoryId,
-        @Size(max = 80) String newCategoryName,
-        @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}|neck|chest|bust|shoulder|sleeve|length|waist|hip|thigh|inseam|outseam") String, @NotBlank @Size(max = 60) String> customMeasurements
+        @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}") String, @NotBlank @Size(max = 60) String> customMeasurements
     ) {}
 
     private final IdentityService identities;
@@ -104,11 +105,6 @@ public class SellerController {
         return ApiResponse.success(sellers.categories(identities.currentUser(jwt)));
     }
 
-    @GetMapping("/chart-categories")
-    ApiResponse<List<ChartCategory>> chartCategories(@AuthenticationPrincipal Jwt jwt) {
-        return ApiResponse.success(sellers.chartCategories(identities.currentUser(jwt)));
-    }
-
     @PostMapping("/categories")
     ApiResponse<SellerService.SizeChartResponse> createCategory(
         @AuthenticationPrincipal Jwt jwt,
@@ -146,6 +142,10 @@ public class SellerController {
         return new SaveChartCommand(
             request.department(),
             request.mainCategory(),
+            request.productName(),
+            request.searchTags(),
+            request.measurementKeys(),
+            request.primaryMeasurementKey(),
             request.subcategory(),
             request.unit(),
             request.measurementBasis(),
@@ -156,8 +156,6 @@ public class SellerController {
                 size.sizeKey(),
                 size.measurements()
             )).toList(),
-            request.customCategoryId(),
-            request.newCategoryName(),
             request.customMeasurements()
         );
     }

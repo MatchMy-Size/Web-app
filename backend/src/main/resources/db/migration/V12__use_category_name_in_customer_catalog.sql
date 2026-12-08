@@ -4,4 +4,4 @@ update brand_size_measurements chart
  where chart.seller_chart_category_id = category.id
    and chart.seller_app_user_id = category.seller_app_user_id;
 
-alter table seller_chart_categories drop column public_name;
+alter table seller_chart_categories drop column if exists public_name;

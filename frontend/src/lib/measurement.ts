@@ -1,5 +1,5 @@
 export type CustomerGender = 'men' | 'women';
-export type StandardClothingChoice = 'shirt' | 'tshirt' | 'trouser' | 'short' | 'blouse' | 'dress';
+export type StandardClothingChoice = keyof typeof GARMENT_CATEGORIES;
 export type CustomClothingChoice = `custom:${string}`;
 export type ClothingChoice = StandardClothingChoice | CustomClothingChoice;
 
@@ -54,6 +54,9 @@ export const DEFAULT_MEASUREMENT_LABELS: Record<MeasurementFieldKey, string> = {
   outseam: 'Outseam length',
 };
 
+export const isFitMeasurement = (key: MeasurementFieldKey) =>
+  key !== 'length' && key !== 'sleeve' && key !== 'inseam' && key !== 'outseam';
+
 const measurementToken = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export const getStandardMeasurementKey = (name: string): MeasurementFieldKey | null => {
@@ -69,28 +72,49 @@ export const getBodyMeasurementGuide = (gender: CustomerGender, key: string) =>
   templates.filter(template => template.gender === gender)
     .flatMap(template => template.fields).find(field => field.key === key);
 
-export const CLOTHING_OPTIONS_BY_GENDER: Record<CustomerGender, ClothingOption[]> = {
-  men: [
-    { key: 'shirt', label: 'Shirt', subtitle: 'Formal and casual shirts' },
-    { key: 'tshirt', label: 'T-shirt', subtitle: 'Regular and slim T-shirts' },
-    { key: 'trouser', label: 'Trouser', subtitle: 'Pants and denims' },
-    { key: 'short', label: 'Short', subtitle: 'Casual shorts' },
-  ],
-  women: [
-    { key: 'blouse', label: 'Blouse', subtitle: 'Blouses and tops' },
-    { key: 'tshirt', label: 'T-shirt', subtitle: 'Regular and slim T-shirts' },
-    { key: 'trouser', label: 'Trouser', subtitle: 'Pants and denims' },
-    { key: 'short', label: 'Short', subtitle: 'Casual shorts' },
-    { key: 'dress', label: 'Dress', subtitle: 'One-piece dresses' },
-  ],
+export const GARMENT_CATEGORIES = {
+  tops: 'Tops',
+  bottoms: 'Trousers & Bottoms',
+  shorts: 'Shorts',
+  skirts: 'Skirts',
+  dresses: 'Dresses',
+  jumpsuits: 'Jumpsuits & Rompers',
+  activewear: 'Activewear & Sportswear',
+  innerwear: 'Innerwear & Lingerie',
+  swimwear: 'Swimwear',
+  'suits-jackets': 'Suits and Jackets',
+} as const;
+
+const categoryFields: Record<StandardClothingChoice, readonly MeasurementFieldKey[]> = {
+  tops: ['chest', 'shoulder', 'length', 'waist', 'sleeve', 'neck'],
+  bottoms: ['waist', 'hip', 'inseam', 'thigh', 'outseam'],
+  shorts: ['waist', 'hip', 'thigh', 'inseam'],
+  skirts: ['waist', 'hip', 'length'],
+  dresses: ['chest', 'waist', 'hip', 'shoulder', 'length'],
+  jumpsuits: ['chest', 'waist', 'hip', 'inseam', 'length'],
+  activewear: ['chest', 'waist', 'hip', 'thigh', 'inseam', 'length'],
+  innerwear: ['chest', 'waist', 'hip'],
+  swimwear: ['chest', 'waist', 'hip'],
+  'suits-jackets': ['chest', 'shoulder', 'waist', 'sleeve', 'hip', 'inseam', 'length'],
 };
 
-const templates: ClothingTemplate<MeasurementFieldKey>[] = [
+export function defaultCategoryMeasurements(gender: CustomerGender, category: StandardClothingChoice): MeasurementFieldKey[] {
+  return categoryFields[category].map(key => gender === 'women' && key === 'chest' ? 'bust' : key);
+}
+
+const categoryOptions = (gender: CustomerGender): ClothingOption[] =>
+  (Object.entries(GARMENT_CATEGORIES) as [StandardClothingChoice, string][])
+    .filter(([key]) => gender === 'women' || key !== 'skirts')
+    .map(([key, label]) => ({ key, label, subtitle: '' }));
+
+export const CLOTHING_OPTIONS_BY_GENDER: Record<CustomerGender, ClothingOption[]> = {
+  women: categoryOptions('women'),
+  men: categoryOptions('men'),
+};
+
+const templates: { gender: CustomerGender; fields: MeasurementField<MeasurementFieldKey>[] }[] = [
   {
-    profileKey: 'men_shirt',
     gender: 'men',
-    choice: 'shirt',
-    label: 'Shirt',
     fields: [
       { key: 'neck', label: 'Neck', isPrimary: true, body: 'Wrap the tape around the base of your neck where a collar sits.', tip: 'Keep one finger inside for comfort.' },
       { key: 'chest', label: 'Chest', isPrimary: false, body: 'Measure around the fullest part of your chest under your arms.', tip: 'Keep the tape level and snug.' },
@@ -99,10 +123,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'men_tshirt',
     gender: 'men',
-    choice: 'tshirt',
-    label: 'T-shirt',
     fields: [
       { key: 'chest', label: 'Chest', isPrimary: true, body: 'Measure around the fullest part of your chest.', tip: 'Tape should be parallel to the floor.' },
       { key: 'length', label: 'Length', isPrimary: true, body: 'Measure from highest shoulder point down to preferred hemline.', tip: 'Measure along the front body.' },
@@ -110,10 +131,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'men_trouser',
     gender: 'men',
-    choice: 'trouser',
-    label: 'Trouser',
     fields: [
       { key: 'waist', label: 'Waist', isPrimary: true, body: 'Measure around your natural waist where trousers sit comfortably.', tip: 'Do not pull tape too tight.' },
       { key: 'inseam', label: 'Inseam length', isPrimary: false, body: 'Measure from crotch point to ankle along inner leg.', tip: 'Stand straight while measuring.' },
@@ -121,20 +139,14 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'men_short',
     gender: 'men',
-    choice: 'short',
-    label: 'Short',
     fields: [
       { key: 'waist', label: 'Waist', isPrimary: true, body: 'Measure around your natural waistline.', tip: 'Keep tape flat and level.' },
       { key: 'inseam', label: 'Inseam length', isPrimary: false, body: 'Measure from crotch to desired short hemline.', tip: 'Use a straight posture.' },
     ],
   },
   {
-    profileKey: 'women_blouse',
     gender: 'women',
-    choice: 'blouse',
-    label: 'Blouse',
     fields: [
       { key: 'bust', label: 'Bust', isPrimary: true, body: 'Measure around the fullest part of your bust.', tip: 'Keep tape comfortably snug.' },
       { key: 'length', label: 'Length', isPrimary: true, body: 'Measure from shoulder top down to desired blouse length.', tip: 'Measure along the front line.' },
@@ -143,10 +155,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'women_tshirt',
     gender: 'women',
-    choice: 'tshirt',
-    label: 'T-shirt',
     fields: [
       { key: 'bust', label: 'Bust', isPrimary: true, body: 'Measure around the fullest part of your bust.', tip: 'Keep tape level around your back.' },
       { key: 'length', label: 'Length', isPrimary: true, body: 'Measure from highest shoulder point to preferred hemline.', tip: 'Measure in front of the body.' },
@@ -155,10 +164,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'women_trouser',
     gender: 'women',
-    choice: 'trouser',
-    label: 'Trouser',
     fields: [
       { key: 'waist', label: 'Waist', isPrimary: true, body: 'Measure around your natural waistline.', tip: 'Tape should sit flat on skin or light clothing.' },
       { key: 'hip', label: 'Hip', isPrimary: false, body: 'Measure around the fullest part of your hips.', tip: 'Keep your feet together.' },
@@ -168,10 +174,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'women_short',
     gender: 'women',
-    choice: 'short',
-    label: 'Short',
     fields: [
       { key: 'waist', label: 'Waist', isPrimary: true, body: 'Measure around your natural waistline.', tip: 'Stand naturally without holding breath.' },
       { key: 'hip', label: 'Hip', isPrimary: false, body: 'Measure around the fullest part of your hips.', tip: 'Keep tape horizontal.' },
@@ -180,10 +183,7 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
   {
-    profileKey: 'women_dress',
     gender: 'women',
-    choice: 'dress',
-    label: 'Dress',
     fields: [
       { key: 'bust', label: 'Bust', isPrimary: true, body: 'Measure around the fullest part of your bust.', tip: 'Keep tape snug but comfortable.' },
       { key: 'shoulder', label: 'Shoulder', isPrimary: false, body: 'Measure shoulder edge to shoulder edge.', tip: 'Tape should be straight.' },
@@ -192,10 +192,6 @@ const templates: ClothingTemplate<MeasurementFieldKey>[] = [
     ],
   },
 ];
-
-const templateMap: Record<string, ClothingTemplate<MeasurementFieldKey>> = Object.fromEntries(
-  templates.map((template) => [template.profileKey, template]),
-);
 
 export const normalizeGender = (value: string | null | undefined): CustomerGender | null => {
   if (!value) return null;
@@ -210,18 +206,49 @@ export const normalizeClothingChoice = (value: string | null | undefined): Cloth
   if (!value) return null;
   if (isCustomClothingChoice(value)) return value;
 
-  const normalized = value.toLowerCase().replace(/[^a-z]/g, '');
-  if (normalized === 'tshirt' || normalized === 'tee' || normalized === 'teeshirt') return 'tshirt';
-  if (normalized === 'trouser' || normalized === 'trousers' || normalized === 'pant') return 'trouser';
-  if (normalized === 'short' || normalized === 'shorts') return 'short';
-  if (normalized === 'shirt' || normalized === 'blouse' || normalized === 'dress') return normalized;
+  const token = measurementToken(value);
+  const exact = (Object.keys(GARMENT_CATEGORIES) as StandardClothingChoice[]).find(key =>
+    token === measurementToken(key) || token === measurementToken(GARMENT_CATEGORIES[key])
+  );
+  if (exact) return exact;
+  if (['shirt', 'tshirt', 'tee', 'teeshirt', 'blouse', 'blouses', 'top'].includes(token)) return 'tops';
+  if (['trouser', 'trousers', 'pant', 'pants', 'jeans', 'bottom'].includes(token)) return 'bottoms';
+  if (token === 'short') return 'shorts';
+  if (token === 'skirt') return 'skirts';
+  if (token === 'dress') return 'dresses';
+  if (['jumpsuit', 'romper', 'rompers'].includes(token)) return 'jumpsuits';
+  if (token === 'sportswear') return 'activewear';
+  if (['lingerie', 'lingirie', 'underwear', 'innerwearlingirie'].includes(token)) return 'innerwear';
+  if (['suit', 'suits', 'jacket', 'jackets'].includes(token)) return 'suits-jackets';
   return null;
 };
+
+const categoryTemplates = new Map<string, ClothingTemplate<MeasurementFieldKey>>();
 
 export const getClothingTemplate = (
   gender: CustomerGender | null | undefined,
   choice: ClothingChoice | null | undefined,
 ): ClothingTemplate<MeasurementFieldKey> | null => {
-  if (!gender || !choice) return null;
-  return templateMap[`${gender}_${choice}`] ?? null;
+  if (!gender || !choice || isCustomClothingChoice(choice) || (gender === 'men' && choice === 'skirts')) return null;
+  const profileKey = `${gender}_${choice}`;
+  const saved = categoryTemplates.get(profileKey);
+  if (saved) return saved;
+  const template: ClothingTemplate<MeasurementFieldKey> = {
+    profileKey,
+    gender,
+    choice,
+    label: GARMENT_CATEGORIES[choice],
+    fields: defaultCategoryMeasurements(gender, choice).map((key, index) => {
+      const guide = getBodyMeasurementGuide(gender, key) ?? getBodyMeasurementGuide(gender === 'men' ? 'women' : 'men', key);
+      return {
+        key,
+        label: DEFAULT_MEASUREMENT_LABELS[key],
+        isPrimary: index === 0,
+        body: guide?.body ?? 'Enter this measurement in the selected unit.',
+        tip: guide?.tip ?? '',
+      };
+    }),
+  };
+  categoryTemplates.set(profileKey, template);
+  return template;
 };

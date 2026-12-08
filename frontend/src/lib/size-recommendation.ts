@@ -1,6 +1,6 @@
 import type { BrandSizeMeasurementRecord } from '@/lib/brand-size-measurements';
 import { getBrandLogoSource } from '@/lib/brand-logos';
-import { isCustomClothingChoice } from '@/lib/measurement';
+import { GARMENT_CATEGORIES, isCustomClothingChoice, normalizeClothingChoice as normalizeCategory, type StandardClothingChoice } from '@/lib/measurement';
 
 type NumericMeasurements = Record<string, number>;
 
@@ -57,6 +57,8 @@ export type RecommendationStatus =
 export type BrandFitOption = {
   id: string;
   label: string;
+  productName: string;
+  searchTags: string[];
   recommendation: BrandRecommendation | null;
 };
 
@@ -75,7 +77,7 @@ export type BrandRecommendationResult = {
 };
 
 type NormalizedGender = 'men' | 'women' | 'other' | 'unknown';
-type ClothingChoice = 'shirt' | 'tshirt' | 'trouser' | 'short' | 'blouse' | 'dress' | 'unknown';
+type ClothingChoice = StandardClothingChoice | 'unknown';
 
 type KeyScore = {
   score: number | null;
@@ -96,18 +98,22 @@ type RankedRecommendation = BrandRecommendation & {
 // to the customer's saved measurements. Scores below this are deliberately
 // returned as "no reliable match", rather than a misleading lowest-ranked size.
 export const MINIMUM_RELIABLE_MATCH_SCORE = 60;
-const CUSTOM_FIT_CIRCUMFERENCES = new Set(['neck', 'chest', 'bust', 'waist', 'hip', 'thigh']);
+const BODY_FIT_KEYS = new Set(['neck', 'chest', 'bust', 'shoulder', 'waist', 'hip', 'thigh']);
 const SHIRT_HIGH_CONFIDENCE_KEYS = new Set(['chest', 'shoulder']);
 
 // These dimensions constrain fit. Length and sleeve preferences are scored
 // separately and do not count as evidence that the garment fits around the body.
-const FIT_CRITICAL_KEYS: Record<Exclude<ClothingChoice, 'unknown'>, readonly string[]> = {
-  shirt: ['neck', 'chest', 'bust'],
-  tshirt: ['chest', 'bust'],
-  blouse: ['bust', 'chest', 'waist'],
-  dress: ['bust', 'chest', 'waist', 'hip'],
-  trouser: ['waist', 'hip', 'thigh'],
-  short: ['waist', 'hip', 'thigh'],
+const FIT_CRITICAL_KEYS: Record<StandardClothingChoice, readonly string[]> = {
+  tops: ['neck', 'chest', 'bust', 'waist', 'shoulder'],
+  bottoms: ['waist', 'hip', 'thigh'],
+  shorts: ['waist', 'hip', 'thigh'],
+  skirts: ['waist', 'hip'],
+  dresses: ['bust', 'chest', 'waist', 'hip'],
+  jumpsuits: ['bust', 'chest', 'waist', 'hip'],
+  activewear: ['chest', 'bust', 'waist', 'hip', 'thigh'],
+  innerwear: ['chest', 'bust', 'waist', 'hip'],
+  swimwear: ['chest', 'bust', 'waist', 'hip'],
+  'suits-jackets': ['neck', 'chest', 'bust', 'shoulder', 'waist', 'hip', 'thigh'],
 };
 
 function passesCriticalFitCheck(
@@ -128,15 +134,6 @@ function passesCriticalFitCheck(
     return Number((customer[key] - chart[key]).toFixed(2)) <= toleranceCm;
   });
 }
-
-const CLOTHING_LABELS: Record<Exclude<ClothingChoice, 'unknown'>, string> = {
-  shirt: 'Shirt',
-  tshirt: 'T Shirt',
-  trouser: 'Trouser',
-  short: 'Short',
-  blouse: 'Blouse',
-  dress: 'Dress',
-};
 
 const toNumber = (value: unknown): number | null => {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -359,17 +356,8 @@ const normalizeGenderOrCategory = (value: string | null | undefined): Normalized
 };
 
 const normalizeClothingChoice = (value: string | null | undefined): ClothingChoice => {
-  const normalized = normalizeToken(value);
-
-  if (!normalized) return 'unknown';
-  if (['shirt'].includes(normalized)) return 'shirt';
-  if (['tshirt', 'tee', 'teeshirt'].includes(normalized)) return 'tshirt';
-  if (['trouser', 'trousers', 'pant', 'pants'].includes(normalized)) return 'trouser';
-  if (['short', 'shorts'].includes(normalized)) return 'short';
-  if (['blouse', 'blouses'].includes(normalized)) return 'blouse';
-  if (['dress', 'dresses'].includes(normalized)) return 'dress';
-
-  return 'unknown';
+  const choice = normalizeCategory(value);
+  return choice && !isCustomClothingChoice(choice) ? choice : 'unknown';
 };
 
 const shouldIncludeByGender = (
@@ -515,7 +503,7 @@ const getBrandName = (record: BrandSizeMeasurementRecord) =>
 
 const getTitle = (record: BrandSizeMeasurementRecord) =>
   formatDisplayLabel(
-    firstText(record.title, record.name, record.productName, record.subCategory, record.garmentName, record.clothingType)
+    firstText(record.productName, record.title, record.name, record.subCategory, record.garmentName, record.clothingType)
   ) ??
   'Recommended item';
 
@@ -587,14 +575,14 @@ const getSubCategoryLabel = (record: BrandSizeMeasurementRecord) => {
   );
 
   if (normalizedChoice !== 'unknown') {
-    return CLOTHING_LABELS[normalizedChoice];
+    return GARMENT_CATEGORIES[normalizedChoice];
   }
 
   const idTokens = record.id.split('_').filter(Boolean);
   for (const token of idTokens) {
     const inferred = normalizeClothingChoice(token);
     if (inferred !== 'unknown') {
-      return CLOTHING_LABELS[inferred];
+      return GARMENT_CATEGORIES[inferred];
     }
   }
 
@@ -679,6 +667,8 @@ export const buildBrandRecommendationResult = ({
     brandKey: string;
     chartKey: string;
     fitLabel: string;
+    productName: string;
+    searchTags: string[];
     fitsAllPrimary: boolean;
     passesFitCheck: boolean;
   };
@@ -731,16 +721,19 @@ export const buildBrandRecommendationResult = ({
     })
     .map((entry) => {
       const custom = isCustomClothingChoice(entry.clothingType);
+      const fixedProduct = Object.hasOwn(GARMENT_CATEGORIES, entry.clothingType ?? '') && !!entry.productName;
+      const chartMeasurementKeys = normalizeStringArray(entry.measurementKeys);
       const sellerPrimaryKeys = normalizeStringArray(entry.primaryMeasurementKeys ?? entry.measurementKeys);
       const chartMeasurements = toNumericMeasurements(entry.measurements, entry.unit);
       const brandMeasurements = custom
         ? Object.fromEntries(Object.entries(chartMeasurements).filter(([key]) => sellerPrimaryKeys.includes(key)))
         : chartMeasurements;
-      const activeCustomerMeasurements = custom
-        ? Object.fromEntries(Object.entries(customerMeasurements).filter(([key]) => sellerPrimaryKeys.includes(key)))
+      const relevantKeys = custom ? sellerPrimaryKeys : chartMeasurementKeys;
+      const activeCustomerMeasurements = custom || fixedProduct
+        ? Object.fromEntries(Object.entries(customerMeasurements).filter(([key]) => relevantKeys.includes(key)))
         : customerMeasurements;
-      const activePrimaryKeys = custom ? sellerPrimaryKeys : customerPrimaryKeys;
-      const activeCustomerAverage = custom ? calculateAveragePoint(activeCustomerMeasurements) : customerAverage;
+      const activePrimaryKeys = custom || fixedProduct ? sellerPrimaryKeys : customerPrimaryKeys;
+      const activeCustomerAverage = custom || fixedProduct ? calculateAveragePoint(activeCustomerMeasurements) : customerAverage;
       const brandAverage = calculateAveragePoint(brandMeasurements);
 
       const primaryResult = calculatePrimaryMeasurementScore(
@@ -802,15 +795,21 @@ export const buildBrandRecommendationResult = ({
           ? normalizeClothingChoice(firstText(entry.clothingType, entry.subCategory, entry.name))
           : inferNormalizedClothingFromId(entry.id);
       const brandKey = sellerUserId ?? `brand:${brand.trim().toLowerCase()}`;
-      const fitLabel = firstText(entry.subCategory) ?? 'Standard fit';
+      const productName = getTitle(entry);
+      const fitName = firstText(entry.subCategory);
+      const fitLabel = entry.productName
+        ? [productName, fitName].filter(Boolean).join(' · ')
+        : fitName ?? 'Standard fit';
+      const searchTags = Array.isArray(entry.searchTags)
+        ? entry.searchTags.filter((tag): tag is string => typeof tag === 'string')
+        : [];
       const chartKey = entry.sizeChartId
         ? `${brandKey}|chart:${entry.sizeChartId}`
         : `${brandKey}|legacy:${groupGender}|${groupClothing}|${fitLabel.toLowerCase()}`;
       const fitClothing = groupClothing === 'unknown' ? normalizeClothingChoice(customer.preferredClothing) : groupClothing;
-      const passesFitCheck = custom
-        ? sellerPrimaryKeys.length > 0 && sellerPrimaryKeys.every(key => {
-            if (!(key in activeCustomerMeasurements) || !(key in brandMeasurements)) return false;
-            if (!CUSTOM_FIT_CIRCUMFERENCES.has(key)) return true;
+      const passesFitCheck = custom || fixedProduct
+        ? sellerPrimaryKeys.length > 0 && sellerPrimaryKeys.every(key => key in activeCustomerMeasurements && key in brandMeasurements)
+          && relevantKeys.filter(key => BODY_FIT_KEYS.has(key) && key in activeCustomerMeasurements && key in brandMeasurements).every(key => {
             const toleranceCm = entry.measurementBasis === 'GARMENT' ? 0 : key === 'neck' ? 1 : 2;
             return Number((activeCustomerMeasurements[key] - brandMeasurements[key]).toFixed(2)) <= toleranceCm;
           })
@@ -829,7 +828,7 @@ export const buildBrandRecommendationResult = ({
         comparablePrimaryKeys.length > 0 &&
         comparablePrimaryKeys.every((key) => brandMeasurements[key] >= activeCustomerMeasurements[key]);
       const hasHighConfidenceData =
-        groupClothing === 'shirt'
+        entry.clothingType?.trim().toLowerCase() === 'shirt'
           ? allCommonKeys.length >= 2 && allCommonKeys.some((key) => SHIRT_HIGH_CONFIDENCE_KEYS.has(key))
           : primaryResult.coverage === 1 && primaryResult.commonCount > 0;
       const primaryMeasurementUnavailable =
@@ -902,6 +901,8 @@ export const buildBrandRecommendationResult = ({
         brandKey,
         chartKey,
         fitLabel,
+        productName,
+        searchTags,
         fitsAllPrimary,
         passesFitCheck,
       } satisfies Candidate;
@@ -911,6 +912,8 @@ export const buildBrandRecommendationResult = ({
     brandKey: _brandKey,
     chartKey: _chartKey,
     fitLabel: _fitLabel,
+    productName: _productName,
+    searchTags: _searchTags,
     fitsAllPrimary: _fits,
     rankPrimaryCoverage: _coverage,
     rankPrimaryScore: _score,
@@ -971,6 +974,8 @@ export const buildBrandRecommendationResult = ({
         return {
           id: chart.chartKey,
           label: duplicates > 1 ? `${chart.fitLabel} · Chart ${position}` : chart.fitLabel,
+          productName: chart.productName,
+          searchTags: chart.searchTags,
           recommendation: winner ? toRecommendation(winner) : null,
         };
       });

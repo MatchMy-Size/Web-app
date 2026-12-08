@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -20,7 +20,6 @@ import com.matchmysize.identity.infrastructure.AppUserRepository;
 import com.matchmysize.identity.infrastructure.AppUserRepository.AppUser;
 import com.matchmysize.seller.infrastructure.SellerRepository;
 import com.matchmysize.seller.infrastructure.SellerRepository.CatalogRow;
-import com.matchmysize.seller.infrastructure.SellerRepository.ChartCategory;
 import com.matchmysize.seller.infrastructure.SellerRepository.PersistedSize;
 import com.matchmysize.shared.api.ApiException;
 import com.matchmysize.shared.config.JsonMaps;
@@ -61,9 +60,9 @@ class SellerServiceTest {
         });
 
         var result = service.createCategory(seller, new SellerService.SaveChartCommand(
-            "MEN", "shirt", null, "in", "BODY",
+            "MEN", "tops", "Oxford shirt", List.of("Office", "office", " Linen "), List.of("neck"), "neck", null, "in", "BODY",
             List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("neck", "16.5", armhole, "10"))),
-            null, null, Map.of(armhole, "Armhole")
+            Map.of(armhole, "Armhole")
         ));
 
         var captured = ArgumentCaptor.forClass(PersistedSize.class);
@@ -75,6 +74,10 @@ class SellerServiceTest {
         assertThat(result.sizes().get(0).sizeLabel()).isEqualTo("M");
         assertThat(storedMeasurements.containsKey(armhole)).isFalse();
         assertThat(result.customMeasurements()).containsEntry(armhole, "Armhole");
+        assertThat(result.productName()).isEqualTo("Oxford shirt");
+        assertThat(result.searchTags()).containsExactly("Office", "Linen");
+        assertThat(captured.getValue().rawData()).containsEntry("productName", "Oxford shirt")
+            .containsEntry("searchTags", List.of("Office", "Linen"));
         assertThat(result.sizes().getFirst().measurements()).containsEntry(armhole, new BigDecimal("25.4"));
         assertThat(result.sizes().get(0).sizeSystem()).isNull();
     }
@@ -100,9 +103,9 @@ class SellerServiceTest {
         });
 
         var created = service.createCategory(seller, new SellerService.SaveChartCommand(
-            "WOMEN", "dress", null, "cm", "BODY",
+            "WOMEN", "dresses", "Midi dress", List.of(), List.of("bust"), "bust", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(null, " 10 ", " " + system.toLowerCase(java.util.Locale.ROOT) + " ", BigDecimal.ONE, Map.of("bust", 90))),
-            null, null, null
+            null
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -119,9 +122,9 @@ class SellerServiceTest {
         });
         var savedSize = created.sizes().get(0);
         var edited = service.updateCategory(seller, created.id(), new SellerService.SaveChartCommand(
-            "WOMEN", "dress", null, "cm", "BODY",
+            "WOMEN", "dresses", "Midi dress", List.of(), List.of("bust"), "bust", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, savedSize.sizeLabel(), savedSize.sizeSystem(), BigDecimal.ONE, Map.of("bust", 92))),
-            null, null, null
+            null
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -130,68 +133,23 @@ class SellerServiceTest {
         assertThat(edited.sizes().get(0).sizeSystem()).isEqualTo(system);
 
         var withoutSystem = service.updateCategory(seller, created.id(), new SellerService.SaveChartCommand(
-            "WOMEN", "dress", null, "cm", "BODY",
+            "WOMEN", "dresses", "Midi dress", List.of(), List.of("bust"), "bust", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, "M", " ", BigDecimal.ONE, Map.of("bust", 92))),
-            null, null, null
+            null
         ));
         assertThat(stored.get().sizeLabel()).isEqualTo("M");
         assertThat(stored.get().rawData()).containsEntry("sizeLabels", "M");
         assertThat(withoutSystem.sizes().get(0).sizeSystem()).isNull();
     }
 
-    @Test
-    void usesTheSellerCategoryNameInTheCustomerCatalog() {
-        var seller = seller();
-        var category = new AtomicReference<ChartCategory>();
-        var stored = new AtomicReference<PersistedSize>();
-        when(repository.insertChartCategory(eq(seller.id()), any())).thenAnswer(invocation -> {
-            category.set(invocation.getArgument(1));
-            return true;
-        });
-        org.mockito.Mockito.doAnswer(invocation -> {
-            stored.set(invocation.getArgument(1));
-            return null;
-        }).when(repository).insertSize(eq(seller.id()), any(PersistedSize.class));
-        when(users.findById(seller.id())).thenReturn(Optional.of(seller));
-        when(jsonMaps.asMap(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(repository.findActiveCatalog(seller.id())).thenAnswer(invocation -> {
-            var row = stored.get();
-            return List.of(new CatalogRow(
-                row.chartId(), row.catalogId(), row.brandName(), row.businessName(), row.department(),
-                row.department(), row.mainCategory(), row.subcategory(), row.sizeLabel(), row.sizeKey(),
-                "cm", row.averagePoint(), row.rawData(), category.get()
-            ));
-        });
-
-        var result = service.createCategory(seller, new SellerService.SaveChartCommand(
-            "MEN", null, "Relaxed", "cm", "BODY",
-            List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("chest", 96, "length", 65))),
-            null, "  Oversized  tees ", Map.of("chest", "Chest")
-        ));
-
-        assertThat(result.customCategory().name()).isEqualTo("Oversized tees");
-        assertThat(stored.get().customCategoryId()).isEqualTo(result.customCategory().id());
-        assertThat(stored.get().rawData())
-            .containsEntry("clothingType", "custom:" + result.customCategory().id())
-            .containsEntry("garmentName", "Oversized tees")
-            .containsEntry("primaryMeasurementKeys", List.of("chest"));
-        assertThat(result.sizes().getFirst().measurements()).containsOnlyKeys("chest");
-    }
-
-    @Test
-    void cannotAttachAnotherSellersCategory() {
-        var seller = seller();
-        var categoryId = UUID.randomUUID();
-        when(repository.findChartCategory(seller.id(), categoryId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.createCategory(seller, new SellerService.SaveChartCommand(
-            "MEN", "tshirt", null, "cm", "BODY",
-            List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("chest", 96))),
-            categoryId, null, null
-        ))).isInstanceOf(ApiException.class).hasMessage("Clothing category not found.");
-
-        verify(repository).findChartCategory(seller.id(), categoryId);
-        verifyNoMoreInteractions(repository);
+    @ParameterizedTest
+    @ValueSource(strings = {"skirts", "custom:aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"})
+    void rejectsUnavailableMensCategories(String category) {
+        assertThatThrownBy(() -> service.createCategory(seller(), new SellerService.SaveChartCommand(
+            "MEN", category, "Product", List.of(), List.of("waist"), "waist", null, "cm", "BODY",
+            List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("waist", 86))), null
+        ))).isInstanceOf(ApiException.class).hasMessage("Select a fixed category for this department.");
+        verifyNoInteractions(repository);
     }
 
     @Test

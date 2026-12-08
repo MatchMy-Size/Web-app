@@ -167,7 +167,7 @@ export function EmptyHomePage() {
 
   const nextAction = useMemo(() => {
     const addedWithMissing = coverage.filter(item => item.saved && item.missing.length);
-    const trouser = addedWithMissing.find(item => item.option.key === 'trouser');
+    const trouser = addedWithMissing.find(item => item.option.key === 'bottoms');
     const target = trouser ?? addedWithMissing[0] ?? coverage.find(item => !item.saved) ?? null;
     if (!target) return null;
     const field = target.missing.find(item => item.key === 'inseam') ?? target.missing[0];
@@ -267,7 +267,7 @@ export function EmptyHomePage() {
                   <span className="dh-rec-title">{title}</span>
                   <span className="dh-rec-category">{card.sectionLabel}</span>
                   {!card.hasMultipleFits && <span className="dh-rec-result"><span className="dh-rec-size-wrap"><span className="dh-rec-size">{card.sizeLabel || card.recommendedSize || '—'}</span><span className="dh-rec-size-label">size</span></span><span className="dh-rec-fit">{fit}</span></span>}
-                  <span className="dh-rec-link">{card.hasMultipleFits ? 'Choose a fit' : 'View fit details'}</span>
+                  <span className="dh-rec-link">{card.hasMultipleFits ? 'Choose a product or fit' : 'View fit details'}</span>
                 </span>
               </button>;
             })}

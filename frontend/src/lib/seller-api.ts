@@ -43,6 +43,8 @@ export type SellerSizeChart = {
   brandName: string;
   department: SellerDepartment;
   mainCategory: string;
+  productName: string;
+  searchTags: string[];
   subcategory?: string | null;
   unit: 'cm';
   measurementBasis: 'BODY' | 'GARMENT';
@@ -55,9 +57,11 @@ export type SellerSizeChart = {
 
 export type SaveSellerSizeChart = {
   department: SellerDepartment;
-  mainCategory?: string;
-  customCategoryId?: string;
-  newCategoryName?: string;
+  mainCategory: string;
+  productName: string;
+  searchTags: string[];
+  measurementKeys: string[];
+  primaryMeasurementKey: string;
   customMeasurements?: Record<string, string>;
   subcategory?: string;
   unit: 'cm' | 'in';
@@ -70,9 +74,6 @@ export const getSellerDashboard = () =>
 
 export const updateSellerProfile = (profile: Omit<SellerProfile, 'role' | 'status'>) =>
   apiRequest<SellerProfile>('/api/seller/profile', { method: 'PATCH', body: profile });
-
-export const getSellerChartCategories = () =>
-  apiRequest<SellerChartCategory[]>('/api/seller/chart-categories');
 
 export const getSellerSizeCharts = () =>
   apiRequest<SellerSizeChart[]>('/api/seller/categories');
