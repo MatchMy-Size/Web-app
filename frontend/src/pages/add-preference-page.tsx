@@ -9,6 +9,8 @@ import { useAuth } from '@/context/auth-context';
 import { useProfileSubject } from '@/context/profile-subject-context';
 import {
   CLOTHING_OPTIONS_BY_GENDER,
+  DEFAULT_MEASUREMENT_LABELS,
+  getBodyMeasurementGuide,
   getStandardMeasurementKey,
   isCustomClothingChoice,
   getClothingTemplate,
@@ -28,7 +30,6 @@ import {
 import { convertMeasurementRecord, type MeasurementUnit } from '@/lib/measurement-units';
 import {
   buildFallbackOptions,
-  extractMeasurementProfiles,
   prefillMeasurements,
   type CustomerMeasurementProfile,
 } from '@/lib/recommendation-view';
@@ -1215,7 +1216,7 @@ export function AddPreferencePage() {
   const { brandCount } = useCatalogSummary();
   const { selectedSubject, profilesLoading } = useProfileSubject();
   const [searchParams] = useSearchParams();
-  const { profile, brandRows } = useRecommendationData(user?.uid);
+  const { profile, brandRows, measurementProfiles } = useRecommendationData(user?.uid);
 
   const initialProfileKey = searchParams.get('profileKey');
   const isEditRequest = !!initialProfileKey;
@@ -1237,10 +1238,6 @@ export function AddPreferencePage() {
   const [hydratedEditKey, setHydratedEditKey] = useState<string | null>(null);
   const [unit, setUnit] = useState<MeasurementUnit>('cm');
 
-  const measurementProfiles = useMemo(
-    () => (profile ? extractMeasurementProfiles(profile) : []),
-    [profile]
-  );
   const editingProfile = useMemo<CustomerMeasurementProfile | null>(() => {
     if (!initialProfileKey) return null;
     return measurementProfiles.find(e => e.profileKey === initialProfileKey) ?? null;
@@ -1255,17 +1252,8 @@ export function AddPreferencePage() {
 
   const customTemplates = useMemo(() => buildCustomClothingTemplates(brandRows, normalizedGender), [brandRows, normalizedGender]);
 
-  const options = useMemo(() => {
-    const savedOptions = buildFallbackOptions(measurementProfiles);
-    if (!normalizedGender) return savedOptions;
-    const merged = new Map<string, (typeof savedOptions)[number]>();
-    CLOTHING_OPTIONS_BY_GENDER[normalizedGender].forEach(o => merged.set(o.key, o));
-    for (const template of customTemplates.values()) {
-      merged.set(template.choice, { key: template.choice, label: template.label, subtitle: '' });
-    }
-    savedOptions.forEach(o => { if (!merged.has(o.key)) merged.set(o.key, o); });
-    return Array.from(merged.values());
-  }, [customTemplates, measurementProfiles, normalizedGender]);
+  const options = normalizedGender ? CLOTHING_OPTIONS_BY_GENDER[normalizedGender]
+    : buildFallbackOptions(measurementProfiles).filter(option => !isCustomClothingChoice(option.key));
   const savedChoiceKeys = useMemo(() => {
     const keys = new Set<ClothingChoice>();
     measurementProfiles.forEach((entry) => {
@@ -1279,7 +1267,31 @@ export function AddPreferencePage() {
     return options.filter((option) => !savedChoiceKeys.has(option.key));
   }, [initialChoice, isEditRequest, options, savedChoiceKeys]);
 
-  const template = choice ? customTemplates.get(choice) ?? getClothingTemplate(normalizedGender, choice) : null;
+  const template = useMemo(() => {
+    if (!choice || !normalizedGender) return null;
+    if (isCustomClothingChoice(choice)) return customTemplates.get(choice) ?? null;
+    const base = getClothingTemplate(normalizedGender, choice);
+    if (!base) return null;
+    const rows = brandRows.filter(row => row.isActive !== false
+      && normalizeGender(row.gender) === normalizedGender && row.clothingType === choice && row.productName);
+    if (!rows.length) return base;
+    const primaryKeys = new Set(rows.flatMap(row => row.primaryMeasurementKeys ?? []));
+    const fields: MeasurementField[] = base.fields.map(field => ({
+      ...field, isPrimary: primaryKeys.size === 1 && primaryKeys.has(field.key),
+    }));
+    for (const rawKey of new Set(rows.flatMap(row => row.measurementKeys ?? []))) {
+      const key = getStandardMeasurementKey(rawKey);
+      if (!key || fields.some(field => field.key === key)) continue;
+      const guide = getBodyMeasurementGuide(normalizedGender, key);
+      fields.push({
+        key, label: DEFAULT_MEASUREMENT_LABELS[key],
+        isPrimary: primaryKeys.size === 1 && primaryKeys.has(key),
+        body: guide?.body ?? 'Enter this measurement in the selected unit.',
+        tip: guide?.tip ?? '',
+      });
+    }
+    return { ...base, fields };
+  }, [choice, normalizedGender, brandRows, customTemplates]);
   const prefills = useMemo(() => template && normalizedGender
     ? prefillMeasurements(measurementProfiles, template.fields, unit, normalizedGender)
     : {}, [measurementProfiles, normalizedGender, template, unit]);
@@ -1390,7 +1402,7 @@ export function AddPreferencePage() {
     } else {
       await saveCustomerMeasurementProfile({ uid: user.uid, ...measurementPayload });
     }
-    navigate(!isEditRequest && isCustomClothingChoice(choice) ? `/app/explore?choice=${encodeURIComponent(choice)}` : returnPath);
+    navigate(isEditRequest ? returnPath : `/app/explore?choice=${encodeURIComponent(choice)}`);
   };
 
   const saveAfterValidation = async (measurementValues: Record<string, string>) => {

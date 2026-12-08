@@ -3,7 +3,6 @@ package com.matchmysize.seller.infrastructure;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.matchmysize.shared.config.JsonMaps;
@@ -12,7 +11,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class SellerRepository {
-    public record ChartCategory(UUID id, String department, String name, String publicName) {}
+    public record ChartCategory(UUID id, String department, String name) {}
 
     public record DashboardStats(long categoryCount, long sizeCount) {}
 
@@ -44,8 +43,7 @@ public class SellerRepository {
         String sizeLabel,
         BigDecimal sizeKey,
         BigDecimal averagePoint,
-        Map<String, Object> rawData,
-        UUID customCategoryId
+        Map<String, Object> rawData
     ) {}
 
     private final JdbcClient jdbc;
@@ -77,7 +75,7 @@ public class SellerRepository {
                        gender, category, clothing_type, subcategory, size_label,
                        size_key, unit, average_point, raw_data::text as raw_json,
                        custom.id as custom_id, custom.name as custom_name,
-                       custom.department as custom_department, custom.public_name
+                       custom.department as custom_department
                   from brand_size_measurements catalog
                   left join seller_chart_categories custom
                     on custom.seller_app_user_id = catalog.seller_app_user_id
@@ -107,64 +105,10 @@ public class SellerRepository {
                 rs.getObject("custom_id", UUID.class) == null ? null : new ChartCategory(
                     rs.getObject("custom_id", UUID.class),
                     rs.getString("custom_department"),
-                    rs.getString("custom_name"),
-                    rs.getString("public_name")
+                    rs.getString("custom_name")
                 )
             ))
             .list();
-    }
-
-    public List<ChartCategory> findChartCategories(long sellerAppUserId) {
-        return jdbc.sql("""
-                select id, department, name, public_name
-                  from seller_chart_categories
-                 where seller_app_user_id = :sellerAppUserId
-                 order by lower(name)
-                """)
-            .param("sellerAppUserId", sellerAppUserId)
-            .query(ChartCategory.class)
-            .list();
-    }
-
-    public Optional<ChartCategory> findChartCategory(long sellerAppUserId, UUID categoryId) {
-        return jdbc.sql("""
-                select id, department, name, public_name
-                  from seller_chart_categories
-                 where seller_app_user_id = :sellerAppUserId and id = :categoryId
-                """)
-            .param("sellerAppUserId", sellerAppUserId)
-            .param("categoryId", categoryId)
-            .query(ChartCategory.class)
-            .optional();
-    }
-
-    public Optional<ChartCategory> findCategoryForChart(long sellerAppUserId, UUID chartId) {
-        return jdbc.sql("""
-                select distinct custom.id, custom.department, custom.name, custom.public_name
-                  from brand_size_measurements catalog
-                  join seller_chart_categories custom
-                    on custom.seller_app_user_id = catalog.seller_app_user_id
-                   and custom.id = catalog.seller_chart_category_id
-                 where catalog.seller_app_user_id = :sellerAppUserId and catalog.size_chart_id = :chartId
-                """)
-            .param("sellerAppUserId", sellerAppUserId)
-            .param("chartId", chartId)
-            .query(ChartCategory.class)
-            .optional();
-    }
-
-    public boolean insertChartCategory(long sellerAppUserId, ChartCategory category) {
-        return jdbc.sql("""
-                insert into seller_chart_categories (id, seller_app_user_id, department, name, public_name)
-                values (:id, :sellerAppUserId, :department, :name, :publicName)
-                on conflict (seller_app_user_id, department, lower(name)) do nothing
-                """)
-            .param("id", category.id())
-            .param("sellerAppUserId", sellerAppUserId)
-            .param("department", category.department())
-            .param("name", category.name())
-            .param("publicName", category.publicName())
-            .update() == 1;
     }
 
     public void updateCatalogBranding(long sellerAppUserId, String brandName, String photoUrl) {
@@ -219,12 +163,12 @@ public class SellerRepository {
                     catalog_id, brand_name, business_name, clothing_type,
                     gender, category, subcategory, size_label, size_key,
                     unit, average_point, active, raw_data,
-                    seller_app_user_id, size_chart_id, seller_chart_category_id
+                    seller_app_user_id, size_chart_id
                 ) values (
                     :catalogId, :brandName, :businessName, :mainCategory,
                     :department, :department, :subcategory, :sizeLabel, :sizeKey,
                     'cm', :averagePoint, true, cast(:rawData as jsonb),
-                    :sellerAppUserId, :chartId, :customCategoryId
+                    :sellerAppUserId, :chartId
                 )
                 """)
             .param("catalogId", size.catalogId())
@@ -239,7 +183,6 @@ public class SellerRepository {
             .param("rawData", jsonMaps.write(size.rawData()))
             .param("sellerAppUserId", sellerAppUserId)
             .param("chartId", size.chartId())
-            .param("customCategoryId", size.customCategoryId())
             .update();
     }
 
@@ -249,6 +192,7 @@ public class SellerRepository {
                    set brand_name = :brandName,
                        business_name = :businessName,
                        clothing_type = :mainCategory,
+                       seller_chart_category_id = null,
                        gender = :department,
                        category = :department,
                        subcategory = :subcategory,

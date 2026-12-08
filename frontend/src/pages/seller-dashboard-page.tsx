@@ -62,8 +62,8 @@ export function SellerDashboardPage() {
           <section className="seller-dashboard-grid">
             <article className="seller-panel seller-quick-panel">
               <div className="seller-panel-head"><div><p className="seller-kicker">Quick action</p><h3>Manage size charts</h3></div><FiGrid /></div>
-              <p>Add clothing categories and the measurements for every available size. Product inventory is intentionally not part of this portal.</p>
-              <Link className="seller-action-row" to="/seller/categories"><span><FiGrid /></span><div><strong>Open size chart manager</strong><small>Create, edit, or archive category measurements</small></div><FiArrowRight /></Link>
+              <p>Choose a clothing category and add measurements and search tags for each product.</p>
+              <Link className="seller-action-row" to="/seller/categories"><span><FiGrid /></span><div><strong>Open size chart manager</strong><small>Create, edit, or archive product size charts</small></div><FiArrowRight /></Link>
             </article>
           </section>
         </>

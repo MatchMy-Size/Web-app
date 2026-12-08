@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { useProfileSubject } from '@/context/profile-subject-context';
-import { CLOTHING_OPTIONS_BY_GENDER, normalizeGender, type ClothingOption } from '@/lib/measurement';
+import { CLOTHING_OPTIONS_BY_GENDER, GARMENT_CATEGORIES, isCustomClothingChoice, normalizeGender, type ClothingOption } from '@/lib/measurement';
 import { buildCustomClothingTemplates } from '@/lib/custom-clothing';
 import type { BrandSizeMeasurementRecord } from '@/lib/brand-size-measurements';
 import { fetchCatalogBootstrap } from '@/lib/catalog-api';
@@ -72,8 +72,22 @@ export function useRecommendationData(
   }, [userId]);
 
   const measurementProfiles = useMemo<CustomerMeasurementProfile[]>(() => {
-    return profile ? extractMeasurementProfiles(profile) : [];
-  }, [profile]);
+    if (!profile) return [];
+
+    const categoryNames = new Map<string, string>();
+    for (const row of brandRows) {
+      const name = row.garmentName?.trim();
+      if (row.isActive !== false && isCustomClothingChoice(row.clothingType) && name) {
+        categoryNames.set(row.clothingType, name);
+      }
+    }
+
+    return extractMeasurementProfiles(profile).map(entry => {
+      const choice = entry.preferredClothing;
+      const name = choice && !isCustomClothingChoice(choice) ? GARMENT_CATEGORIES[choice] : categoryNames.get(choice ?? '');
+      return name ? { ...entry, preferredClothingLabel: name } : entry;
+    });
+  }, [brandRows, profile]);
 
   const activeProfileKey =
     typeof profile?.activeMeasurementProfileKey === 'string' ? profile.activeMeasurementProfileKey : null;
@@ -101,6 +115,7 @@ export function useRecommendationData(
 
   const sections = useMemo<RecommendationSection[]>(() => {
     return measurementProfiles
+      .filter(entry => entry.preferredClothing && !isCustomClothingChoice(entry.preferredClothing))
       .map((profileEntry) => {
         const result = buildBrandRecommendationResult({
           customer: {
@@ -112,7 +127,7 @@ export function useRecommendationData(
             primaryMeasurementKeys: profileEntry.primaryMeasurementKeys,
           },
           brandRows,
-          limit: 12,
+          limit: Infinity,
         });
 
         return {
@@ -129,22 +144,9 @@ export function useRecommendationData(
   const customTemplates = useMemo(() => buildCustomClothingTemplates(brandRows, effectiveGender), [brandRows, effectiveGender]);
 
   const categoryOptions = useMemo<ClothingOption[]>(() => {
-    const savedOptions = buildFallbackOptions(measurementProfiles);
-    if (effectiveGender) {
-      const merged = new Map<string, ClothingOption>();
-      CLOTHING_OPTIONS_BY_GENDER[effectiveGender].forEach((option) => merged.set(option.key, option));
-      for (const template of customTemplates.values()) {
-        merged.set(template.choice, { key: template.choice, label: template.label, subtitle: '' });
-      }
-      savedOptions.forEach((option) => {
-        if (!merged.has(option.key)) {
-          merged.set(option.key, option);
-        }
-      });
-      return Array.from(merged.values());
-    }
-    return savedOptions;
-  }, [customTemplates, effectiveGender, measurementProfiles]);
+    if (effectiveGender) return CLOTHING_OPTIONS_BY_GENDER[effectiveGender];
+    return buildFallbackOptions(measurementProfiles).filter(option => !isCustomClothingChoice(option.key));
+  }, [effectiveGender, measurementProfiles]);
 
   const normalizedGender = effectiveGender ?? normalizeGenderOrCategory(profile?.gender);
   const activeSectionKey = sections.find((section) => section.profileKey === activeProfileKey)?.profileKey ?? sections[0]?.profileKey ?? null;

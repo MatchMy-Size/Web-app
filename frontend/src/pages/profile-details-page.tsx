@@ -416,7 +416,7 @@ function DetailRow({ icon, accent = false, label, value, children }: {
 export function ProfileDetailsPage() {
   const navigate  = useNavigate();
   const { user }  = useAuth();
-  const { profile } = useRecommendationData(user?.uid, { subject: 'self' });
+  const { profile, measurementProfiles, activeSectionKey } = useRecommendationData(user?.uid, { subject: 'self' });
 
   const fullName = useMemo(() =>
     `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim() || 'User',
@@ -430,7 +430,8 @@ export function ProfileDetailsPage() {
   const phone    = String(profile?.phoneNumber ?? '');
   const email    = String(profile?.email ?? '');
   const gender   = String(profile?.gender ?? '');
-  const prefLabel = String(profile?.preferredClothingLabel ?? profile?.preferredClothing ?? '');
+  const activeMeasurementProfile = measurementProfiles.find(entry => entry.profileKey === activeSectionKey);
+  const prefLabel = String(activeMeasurementProfile?.preferredClothingLabel ?? profile?.preferredClothingLabel ?? profile?.preferredClothing ?? '');
   const role     = String(profile?.role ?? 'customer');
 
   const display = (v: string) => v || 'Not set';

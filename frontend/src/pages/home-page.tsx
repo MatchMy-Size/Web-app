@@ -11,7 +11,7 @@ import {
 } from '@/lib/fit-feedback';
 import { getClothingTemplate, normalizeGender } from '@/lib/measurement';
 import { resolveBrandDisplay, type EnrichedRecommendation } from '@/lib/recommendation-view';
-import type { BrandFitGroup, BrandRecommendation } from '@/lib/size-recommendation';
+import type { BrandFitGroup, BrandFitOption, BrandRecommendation } from '@/lib/size-recommendation';
 import { getCategoryBadge, useRecommendationData } from '@/lib/use-recommendation-data';
 
 /* ─────────────────────────────────────────────
@@ -1503,7 +1503,7 @@ function getRecommendationEmptyState(
 ───────────────────────────────────────────── */
 type CustomerBrandCard = Omit<BrandFitGroup, 'fits'> & {
   brandDisplay: string;
-  fits: { id: string; label: string; recommendation: EnrichedRecommendation | null }[];
+  fits: (Omit<BrandFitOption, 'recommendation'> & { recommendation: EnrichedRecommendation | null })[];
 };
 
 function ProductCard({ brand, onOpen }: { brand: CustomerBrandCard; onOpen: (card: EnrichedRecommendation) => void }) {
@@ -1530,13 +1530,13 @@ function ProductCard({ brand, onOpen }: { brand: CustomerBrandCard; onOpen: (car
         <div className="hp-card-title">{primaryLabel}</div>
         {multiple ? (
           <label className="hp-card-fit-picker">
-            Fit / product line
-            <select aria-label={`Fit / product line for ${primaryLabel}`} value={fit?.id ?? ''} onChange={event => setSelectedFit(event.target.value)}>
-              <option value="">Choose a fit</option>
+            Product / fit
+            <select aria-label={`Product / fit for ${primaryLabel}`} value={fit?.id ?? ''} onChange={event => setSelectedFit(event.target.value)}>
+              <option value="">Choose a product or fit</option>
               {brand.fits.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
-        ) : fit?.label !== 'Standard fit' && <div className="hp-card-sub">{fit?.label}</div>}
+        ) : fit && <div className="hp-card-sub">{fit.label === 'Standard fit' ? fit.productName : fit.label}</div>}
         <div className="hp-card-footer" aria-live="polite">
           {card && !measurementUnavailable ? (
             <>
@@ -1942,10 +1942,14 @@ export function HomePage() {
     });
   }, [selectedSection, sellers]);
 
-  const searchedCards = brandCards.filter(brand => {
-    const query = search.trim().toLowerCase();
-    return !query || brand.brandDisplay.toLowerCase().includes(query)
-      || brand.fits.some(fit => fit.label.toLowerCase().includes(query) || fit.recommendation?.title.toLowerCase().includes(query));
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchedCards = brandCards.flatMap(brand => {
+    if (!terms.length) return [brand];
+    const fits = brand.fits.filter(fit => {
+      const text = [brand.brandDisplay, fit.productName, fit.label, ...fit.searchTags].join(' ').toLowerCase();
+      return terms.every(term => text.includes(term));
+    });
+    return fits.length ? [{ ...brand, fits }] : [];
   });
   const hasFit = (brand: CustomerBrandCard, matches: (card: BrandRecommendation) => boolean) =>
     brand.fits.some(fit => fit.recommendation && matches(fit.recommendation));
@@ -1982,6 +1986,11 @@ export function HomePage() {
         <div className="hp-body">
 
           <div className="hp-mobile-summary">
+            <label className="hp-search-wrap">
+              <Ico.Search />
+              <input className="hp-search-input" type="search" aria-label="Search products in this category"
+                placeholder="Search products, brands or tags" value={search} onChange={event => setSearch(event.target.value)} />
+            </label>
             {/* Category + match filter bar */}
             <div className="hp-filter-bar">
               <div className="hp-filter-section">
@@ -2046,7 +2055,7 @@ export function HomePage() {
                   <span className="hp-section-count">{totalCards}</span>
                 </div>
                 <div className="hp-section-sub">
-                  Choose a fit when a brand has more than one size chart.
+                  Choose a product or fit when a brand has more than one size chart.
                 </div>
               </div>
             </div>
@@ -2067,7 +2076,7 @@ export function HomePage() {
               </div>
             ) : cards.length ? (
               <div className="hp-grid">
-                {cards.map(brand => <ProductCard key={`${selectedSection?.profileKey}:${brand.id}`} brand={brand} onOpen={setSelectedCard} />)}
+                {cards.slice(0, terms.length ? cards.length : 12).map(brand => <ProductCard key={`${selectedSection?.profileKey}:${brand.id}`} brand={brand} onOpen={setSelectedCard} />)}
               </div>
             ) : (
               <div className="hp-empty">

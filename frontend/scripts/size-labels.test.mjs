@@ -134,6 +134,22 @@ test('a single active chart keeps its size and repeated public labels remain dis
   assert.deepEqual(withBoth.brands[0].fits.map(fit => fit.label), ['Standard fit · Chart 1', 'Standard fit · Chart 2']);
 });
 
+test('product charts in the same category keep independent tags and required measurements', () => {
+  const chart = (id, productName, sizeLabel, key, value, tag) =>
+    row(id, sizeLabel, {
+      sizeChartId: id, clothingType: 'activewear', productName, searchTags: [tag],
+      measurements: { [key]: value }, measurementKeys: [key], primaryMeasurementKeys: [key],
+    });
+  const profile = { ...customer, preferredClothing: 'activewear', measurements: { waist: 74, bust: 90 } };
+  const { brands } = buildBrandRecommendationResult({ customer: profile, brandRows: [
+    chart('shorts', 'Sprint Shorts', 'S', 'waist', 76, 'running'),
+    chart('tank', 'Mesh Tank', 'M', 'bust', 92, 'ventilated'),
+  ] });
+  assert.deepEqual(brands[0].fits.map(fit => [fit.label, fit.searchTags[0], fit.recommendation?.recommendedSize]), [
+    ['Mesh Tank', 'ventilated', 'M'], ['Sprint Shorts', 'running', 'S'],
+  ]);
+});
+
 test('a custom garment uses only the fields defined on the selected chart', () => {
   const choice = 'custom:11111111-1111-4111-a111-111111111111';
   const armhole = 'custom_11111111111111111111111111111111';
