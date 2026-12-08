@@ -44,8 +44,8 @@ export type SellerSizeChart = {
   department: SellerDepartment;
   mainCategory: string;
   productName: string;
+  productNames?: string[];
   searchTags: string[];
-  subcategory?: string | null;
   unit: 'cm';
   measurementBasis: 'BODY' | 'GARMENT';
   measurementKeys: string[];
@@ -58,12 +58,11 @@ export type SellerSizeChart = {
 export type SaveSellerSizeChart = {
   department: SellerDepartment;
   mainCategory: string;
-  productName: string;
+  productNames: string[];
   searchTags: string[];
   measurementKeys: string[];
   primaryMeasurementKey: string;
   customMeasurements?: Record<string, string>;
-  subcategory?: string;
   unit: 'cm' | 'in';
   measurementBasis: 'BODY' | 'GARMENT';
   sizes: SellerSizeRow[];

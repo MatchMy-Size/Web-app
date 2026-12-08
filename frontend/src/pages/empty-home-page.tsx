@@ -267,7 +267,7 @@ export function EmptyHomePage() {
                   <span className="dh-rec-title">{title}</span>
                   <span className="dh-rec-category">{card.sectionLabel}</span>
                   {!card.hasMultipleFits && <span className="dh-rec-result"><span className="dh-rec-size-wrap"><span className="dh-rec-size">{card.sizeLabel || card.recommendedSize || '—'}</span><span className="dh-rec-size-label">size</span></span><span className="dh-rec-fit">{fit}</span></span>}
-                  <span className="dh-rec-link">{card.hasMultipleFits ? 'Choose a product or fit' : 'View fit details'}</span>
+                  <span className="dh-rec-link">{card.hasMultipleFits ? 'Choose a product' : 'View fit details'}</span>
                 </span>
               </button>;
             })}

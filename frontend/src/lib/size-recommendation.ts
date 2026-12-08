@@ -23,6 +23,7 @@ export type BrandRecommendation = {
   id: string;
   brand: string;
   title: string;
+  productNames: string[];
   recommendedSize: string | null;
   sizeLabel: string;
   availableSizes: string[];
@@ -57,7 +58,7 @@ export type RecommendationStatus =
 export type BrandFitOption = {
   id: string;
   label: string;
-  productName: string;
+  productNames: string[];
   searchTags: string[];
   recommendation: BrandRecommendation | null;
 };
@@ -667,7 +668,6 @@ export const buildBrandRecommendationResult = ({
     brandKey: string;
     chartKey: string;
     fitLabel: string;
-    productName: string;
     searchTags: string[];
     fitsAllPrimary: boolean;
     passesFitCheck: boolean;
@@ -721,7 +721,14 @@ export const buildBrandRecommendationResult = ({
     })
     .map((entry) => {
       const custom = isCustomClothingChoice(entry.clothingType);
-      const fixedProduct = Object.hasOwn(GARMENT_CATEGORIES, entry.clothingType ?? '') && !!entry.productName;
+      const savedNames = Array.isArray(entry.productNames)
+        ? entry.productNames.flatMap(name => typeof name === 'string' && name.trim() ? [name.trim()] : [])
+        : [];
+      const legacyProductName = firstText(entry.productName);
+      const title = savedNames[0] ?? getTitle(entry);
+      const productNames = savedNames.length ? savedNames : [legacyProductName ?? title];
+      const namedProduct = savedNames.length > 0 || legacyProductName !== null;
+      const fixedProduct = Object.hasOwn(GARMENT_CATEGORIES, entry.clothingType ?? '') && namedProduct;
       const chartMeasurementKeys = normalizeStringArray(entry.measurementKeys);
       const sellerPrimaryKeys = normalizeStringArray(entry.primaryMeasurementKeys ?? entry.measurementKeys);
       const chartMeasurements = toNumericMeasurements(entry.measurements, entry.unit);
@@ -795,17 +802,17 @@ export const buildBrandRecommendationResult = ({
           ? normalizeClothingChoice(firstText(entry.clothingType, entry.subCategory, entry.name))
           : inferNormalizedClothingFromId(entry.id);
       const brandKey = sellerUserId ?? `brand:${brand.trim().toLowerCase()}`;
-      const productName = getTitle(entry);
       const fitName = firstText(entry.subCategory);
-      const fitLabel = entry.productName
-        ? [productName, fitName].filter(Boolean).join(' · ')
+      const fitLabel = namedProduct
+        ? productNames.join(' · ')
         : fitName ?? 'Standard fit';
+      const legacyChartLabel = legacyProductName ? [title, fitName].filter(Boolean).join(' · ') : fitName ?? fitLabel;
       const searchTags = Array.isArray(entry.searchTags)
         ? entry.searchTags.filter((tag): tag is string => typeof tag === 'string')
         : [];
       const chartKey = entry.sizeChartId
         ? `${brandKey}|chart:${entry.sizeChartId}`
-        : `${brandKey}|legacy:${groupGender}|${groupClothing}|${fitLabel.toLowerCase()}`;
+        : `${brandKey}|legacy:${groupGender}|${groupClothing}|${legacyChartLabel.toLowerCase()}`;
       const fitClothing = groupClothing === 'unknown' ? normalizeClothingChoice(customer.preferredClothing) : groupClothing;
       const passesFitCheck = custom || fixedProduct
         ? sellerPrimaryKeys.length > 0 && sellerPrimaryKeys.every(key => key in activeCustomerMeasurements && key in brandMeasurements)
@@ -869,7 +876,8 @@ export const buildBrandRecommendationResult = ({
       return {
         id: entry.id,
         brand,
-        title: getTitle(entry),
+        title,
+        productNames,
         recommendedSize: primaryMeasurementUnavailable ? null : sizeLabel,
         sizeLabel,
         availableSizes: entry.sizeChartId ? [...(chartSizes.get(entry.sizeChartId) ?? [])] : [sizeLabel],
@@ -901,7 +909,6 @@ export const buildBrandRecommendationResult = ({
         brandKey,
         chartKey,
         fitLabel,
-        productName,
         searchTags,
         fitsAllPrimary,
         passesFitCheck,
@@ -912,7 +919,6 @@ export const buildBrandRecommendationResult = ({
     brandKey: _brandKey,
     chartKey: _chartKey,
     fitLabel: _fitLabel,
-    productName: _productName,
     searchTags: _searchTags,
     fitsAllPrimary: _fits,
     rankPrimaryCoverage: _coverage,
@@ -974,7 +980,7 @@ export const buildBrandRecommendationResult = ({
         return {
           id: chart.chartKey,
           label: duplicates > 1 ? `${chart.fitLabel} · Chart ${position}` : chart.fitLabel,
-          productName: chart.productName,
+          productNames: chart.productNames,
           searchTags: chart.searchTags,
           recommendation: winner ? toRecommendation(winner) : null,
         };

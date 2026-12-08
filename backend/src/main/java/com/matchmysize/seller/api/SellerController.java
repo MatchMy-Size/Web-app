@@ -54,7 +54,8 @@ public class SellerController {
     record SaveChartRequest(
         @NotBlank String department,
         @NotBlank @Size(max = 80) String mainCategory,
-        @NotBlank @Size(max = 160) String productName,
+        @Size(max = 160) String productName,
+        @Size(min = 1, max = 12) List<@NotBlank @Size(max = 160) String> productNames,
         @Size(max = 12) List<@NotBlank @Size(max = 60) String> searchTags,
         @NotEmpty @Size(max = 11) List<@NotBlank String> measurementKeys,
         @NotBlank String primaryMeasurementKey,
@@ -143,6 +144,7 @@ public class SellerController {
             request.department(),
             request.mainCategory(),
             request.productName(),
+            request.productNames(),
             request.searchTags(),
             request.measurementKeys(),
             request.primaryMeasurementKey(),

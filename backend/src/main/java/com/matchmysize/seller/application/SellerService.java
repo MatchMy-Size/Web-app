@@ -17,6 +17,7 @@ import com.matchmysize.identity.infrastructure.AppUserRepository;
 import com.matchmysize.identity.infrastructure.AppUserRepository.AppUser;
 import com.matchmysize.seller.infrastructure.SellerRepository;
 import com.matchmysize.seller.infrastructure.SellerRepository.ChartCategory;
+import com.matchmysize.seller.infrastructure.SellerRepository.ChartMetadata;
 import com.matchmysize.seller.infrastructure.SellerRepository.PersistedSize;
 import com.matchmysize.shared.api.ApiException;
 import com.matchmysize.shared.config.JsonMaps;
@@ -48,6 +49,7 @@ public class SellerService {
         String department,
         String mainCategory,
         String productName,
+        List<String> productNames,
         List<String> searchTags,
         List<String> measurementKeys,
         String primaryMeasurementKey,
@@ -71,6 +73,7 @@ public class SellerService {
         String department,
         String mainCategory,
         String productName,
+        List<String> productNames,
         List<String> searchTags,
         String subcategory,
         String unit,
@@ -151,17 +154,16 @@ public class SellerService {
     public SizeChartResponse createCategory(AppUser appUser, SaveChartCommand command) {
         requireSeller(appUser);
         var chartId = UUID.randomUUID();
-        saveChart(appUser, chartId, command, false);
+        saveChart(appUser, chartId, command, null);
         return findChart(categories(users.findById(appUser.id()).orElseThrow()), chartId);
     }
 
     @Transactional
     public SizeChartResponse updateCategory(AppUser appUser, UUID chartId, SaveChartCommand command) {
         requireSeller(appUser);
-        if (!sellers.ownsChart(appUser.id(), chartId)) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "size_chart_not_found", "Size chart not found.");
-        }
-        saveChart(appUser, chartId, command, true);
+        var existingChart = sellers.findChartMetadata(appUser.id(), chartId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "size_chart_not_found", "Size chart not found."));
+        saveChart(appUser, chartId, command, existingChart);
         return findChart(categories(users.findById(appUser.id()).orElseThrow()), chartId);
     }
 
@@ -173,7 +175,7 @@ public class SellerService {
         }
     }
 
-    private void saveChart(AppUser appUser, UUID chartId, SaveChartCommand command, boolean updating) {
+    private void saveChart(AppUser appUser, UUID chartId, SaveChartCommand command, ChartMetadata existingChart) {
         var department = normalizeDepartment(command.department());
         var mainCategory = requiredText(command.mainCategory(), "Select a clothing category.");
         if (!FIXED_CATEGORIES.contains(mainCategory) || !Set.of("MEN", "WOMEN").contains(department)
@@ -183,7 +185,10 @@ public class SellerService {
         if (command.sizes() == null || command.sizes().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "sizes_required", "Add at least one size row.");
         }
-        var productName = requiredText(command.productName(), "Product name is required.");
+        var updating = existingChart != null;
+        var productNames = normalizeProductNames(command, existingChart);
+        var subcategory = command.productNames() == null ? optionalText(command.subcategory())
+            : existingChart == null ? null : existingChart.subcategory();
         var primaryKey = requiredText(command.primaryMeasurementKey(), "Select the primary measurement.");
         var keys = new LinkedHashSet<>(command.measurementKeys() == null ? List.of() : command.measurementKeys());
         if (!MEASUREMENT_KEYS.containsAll(keys) || !keys.contains(primaryKey) || !FIT_KEYS.contains(primaryKey)) {
@@ -223,13 +228,14 @@ public class SellerService {
             var average = MeasurementUnits.average(measurements);
             var raw = new LinkedHashMap<String, Object>();
             raw.put("brandName", brandName);
-            raw.put("productName", productName);
+            raw.put("productName", productNames.getFirst());
+            raw.put("productNames", productNames);
             raw.put("searchTags", searchTags);
             raw.put("businessName", brandName);
             raw.put("clothingType", mainCategory);
             raw.put("gender", displayDepartment(department));
             raw.put("category", displayDepartment(department));
-            raw.put("subCategory", optionalText(command.subcategory()));
+            if (subcategory != null) raw.put("subCategory", subcategory);
             raw.put("sizeLabel", sizeLabel);
             raw.put("sizeLabels", sizeLabel);
             raw.put("sizeValue", sizeValue);
@@ -257,7 +263,7 @@ public class SellerService {
                 brandName,
                 displayDepartment(department),
                 mainCategory,
-                optionalText(command.subcategory()),
+                subcategory,
                 sizeLabel,
                 size.sizeKey() == null ? BigDecimal.valueOf(index + 1L) : size.sizeKey(),
                 average,
@@ -273,6 +279,31 @@ public class SellerService {
             retainedIds.add(catalogId);
         }
         if (updating) sellers.deactivateMissingRows(appUser.id(), chartId, retainedIds);
+    }
+
+    private List<String> normalizeProductNames(SaveChartCommand command, ChartMetadata existingChart) {
+        var names = command.productNames();
+        if (names == null) {
+            names = new ArrayList<>();
+            names.add(requiredText(command.productName(), "Enter at least one product name."));
+            if (existingChart != null) {
+                // A legacy client edits the first name only.
+                var savedNames = stringList(existingChart.rawData().get("productNames"));
+                names.addAll(savedNames.stream().skip(1).toList());
+            }
+        }
+        if (names.isEmpty() || names.size() > 12) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_product_names", "Enter between 1 and 12 product names.");
+        }
+        var unique = new LinkedHashMap<String, String>();
+        for (var entry : names) {
+            var name = requiredText(entry, "Enter a name for each product.");
+            if (name.length() > 160) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_product_names", "Product names can have up to 160 characters.");
+            }
+            unique.putIfAbsent(normalizeLabelKey(name), name);
+        }
+        return List.copyOf(unique.values());
     }
 
     private Map<String, Object> normalizeMeasurements(
@@ -293,18 +324,18 @@ public class SellerService {
         var normalized = new LinkedHashMap<String, String>();
         for (var entry : tags) {
             var tag = optionalText(entry);
-            if (tag != null) normalized.putIfAbsent(measurementNameKey(tag), tag);
+            if (tag != null) normalized.putIfAbsent(normalizeLabelKey(tag), tag);
         }
         return List.copyOf(normalized.values());
     }
 
     private Map<String, String> validateCustomMeasurementLabels(Map<String, String> fields, List<String> standardKeys) {
         var names = new LinkedHashSet<String>();
-        standardKeys.forEach(key -> names.add(measurementNameKey(key)));
+        standardKeys.forEach(key -> names.add(normalizeLabelKey(key)));
         var labels = new LinkedHashMap<String, String>();
         fields.forEach((key, value) -> {
             var label = requiredText(value, "Enter a name for each custom measurement.");
-            if (!names.add(measurementNameKey(label))) {
+            if (!names.add(normalizeLabelKey(label))) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "duplicate_measurement", "Measurement names must be unique within the chart.");
             }
             labels.put(key, label);
@@ -312,7 +343,7 @@ public class SellerService {
         return labels;
     }
 
-    private String measurementNameKey(String label) {
+    private String normalizeLabelKey(String label) {
         return label.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
     }
 
@@ -344,13 +375,19 @@ public class SellerService {
         var primaryKeys = stringList(firstRaw.get("primaryMeasurementKeys"));
         if (primaryKeys.isEmpty() && !measurementKeys.isEmpty()) primaryKeys = List.of(measurementKeys.get(0));
         var basis = text(firstRaw.get("measurementBasis"));
+        var productNames = stringList(firstRaw.get("productNames"));
+        if (productNames.isEmpty()) {
+            productNames = List.of(firstText(text(firstRaw.get("productName")), text(firstRaw.get("title")),
+                text(firstRaw.get("name")), first.subcategory(), first.customCategory() == null ? null : first.customCategory().name(),
+                normalizeCategory(first.mainCategory())));
+        }
         return new SizeChartResponse(
             first.chartId(),
             firstText(first.businessName(), first.brandName(), "Brand"),
             normalizeDepartment(firstText(first.department(), first.category(), "UNISEX")),
             first.customCategory() == null ? normalizeCategory(firstText(first.mainCategory(), first.subcategory(), "tops")) : first.mainCategory(),
-            firstText(text(firstRaw.get("productName")), text(firstRaw.get("title")), text(firstRaw.get("name")),
-                first.subcategory(), first.customCategory() == null ? null : first.customCategory().name(), normalizeCategory(first.mainCategory())),
+            productNames.getFirst(),
+            productNames,
             stringList(firstRaw.get("searchTags")),
             first.subcategory(),
             MeasurementUnits.CANONICAL_UNIT,
