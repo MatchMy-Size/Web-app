@@ -3,6 +3,7 @@ package com.matchmysize.seller.infrastructure;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.matchmysize.shared.config.JsonMaps;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SellerRepository {
     public record ChartCategory(UUID id, String department, String name) {}
+    public record ChartMetadata(String subcategory, Map<String, Object> rawData) {}
 
     public record DashboardStats(long categoryCount, long sizeCount) {}
 
@@ -129,19 +131,20 @@ public class SellerRepository {
             .update();
     }
 
-    public boolean ownsChart(long sellerAppUserId, UUID chartId) {
+    public Optional<ChartMetadata> findChartMetadata(long sellerAppUserId, UUID chartId) {
         return jdbc.sql("""
-                select exists(
-                    select 1
-                      from brand_size_measurements
-                     where seller_app_user_id = :sellerAppUserId
-                       and size_chart_id = :chartId
-                )
+                select subcategory, raw_data::text as raw_json
+                  from brand_size_measurements
+                 where seller_app_user_id = :sellerAppUserId
+                   and size_chart_id = :chartId
+                 order by active desc, size_key nulls last, catalog_id
+                 limit 1
+                 for update
                 """)
             .param("sellerAppUserId", sellerAppUserId)
             .param("chartId", chartId)
-            .query(Boolean.class)
-            .single();
+            .query((rs, rowNum) -> new ChartMetadata(rs.getString("subcategory"), jsonMaps.read(rs.getString("raw_json"))))
+            .optional();
     }
 
     public List<String> findCatalogIds(long sellerAppUserId, UUID chartId) {

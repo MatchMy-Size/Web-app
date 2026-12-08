@@ -107,6 +107,13 @@
 .seller-auth-customer a { color:#767975; font-weight:500; }
 .seller-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .seller-grid-wide { grid-column:1/-1; }
+.seller-product-names { min-width:0; border:1px solid #e4e5df; border-radius:12px; margin:0; padding:12px; }
+.seller-product-names legend { font-size:10px; font-weight:700; padding:0 5px; }
+.seller-product-names p { margin:0 0 10px; color:#676c65; font-size:11px; }
+.seller-product-row { display:flex; gap:8px; margin-bottom:8px; }
+.seller-product-row input { min-width:0; }
+.seller-product-row button { flex:0 0 44px; }
+.seller-chart-names { overflow-wrap:anywhere; }
 .seller-form-divider { margin-top:4px; padding-top:17px; border-top:1px solid #e8e9e4; }
 .seller-form-divider>span { display:block; color:#252824; font-size:11px; font-weight:800; }
 .seller-form-divider>small { display:block; color:#8a8c87; font-size:9.5px; margin-top:4px; }

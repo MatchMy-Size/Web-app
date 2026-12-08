@@ -11,6 +11,7 @@ export type BrandSizeMeasurementRecord = {
   title?: string;
   name?: string;
   productName?: string;
+  productNames?: string[];
   searchTags?: string[];
   clothingType?: string | null;
   garmentName?: string | null;

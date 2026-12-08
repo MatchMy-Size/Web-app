@@ -150,6 +150,31 @@ test('product charts in the same category keep independent tags and required mea
   ]);
 });
 
+test('all product names on a shared chart use the same recommendation', () => {
+  const productNames = ['Ribbed Tank', 'Weekend Cami'];
+  const sharedChart = {
+    clothingType: 'tops', productNames, productName: productNames[0], subCategory: 'Old fit label',
+    measurementKeys: ['bust'], primaryMeasurementKeys: ['bust'],
+  };
+  const { brands } = buildBrandRecommendationResult({
+    customer: { ...customer, preferredClothing: 'tops' },
+    brandRows: [
+      row('ribbed-s', 'S', { ...sharedChart, sizeKey: 1, measurements: { bust: 70 } }),
+      row('ribbed-m', 'M', { ...sharedChart, sizeKey: 2 }),
+      row('classic-l', 'L', { ...sharedChart, sizeChartId: 'chart-b', productName: 'Classic Tee', productNames: undefined }),
+    ],
+  });
+  assert.equal(brands[0].fits.length, 2);
+  const [classic, shared] = brands[0].fits;
+  assert.deepEqual(classic.productNames, ['Classic Tee']);
+  assert.equal(classic.recommendation.recommendedSize, 'L');
+  assert.deepEqual(shared.productNames, productNames);
+  assert.equal(shared.label, 'Ribbed Tank · Weekend Cami');
+  assert.deepEqual(shared.recommendation.productNames, productNames);
+  assert.equal(shared.recommendation.recommendedSize, 'M');
+  assert.deepEqual(shared.recommendation.availableSizes, ['S', 'M']);
+});
+
 test('a custom garment uses only the fields defined on the selected chart', () => {
   const choice = 'custom:11111111-1111-4111-a111-111111111111';
   const armhole = 'custom_11111111111111111111111111111111';

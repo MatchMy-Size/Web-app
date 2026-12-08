@@ -27,6 +27,7 @@ type Unit = 'cm' | 'in';
 type FormRow = { catalogId?: string; sizeLabel: string; sizeSystem: string; measurements: Record<string, string> };
 
 const sizeSystems = ['UK', 'US', 'EU', 'AU', 'JP', 'CN', 'IT', 'FR', 'DE'];
+const maxProductNames = 12;
 const displaySize = (size: { sizeLabel: string; sizeSystem?: string | null }) =>
   [size.sizeSystem, size.sizeLabel].filter(Boolean).join(' ');
 
@@ -44,6 +45,8 @@ const chartCategoryLabel = (chart: SellerSizeChart) => {
   const category = normalizeClothingChoice(chart.mainCategory);
   return chart.customCategory?.name ?? (category && !isCustomClothingChoice(category) ? GARMENT_CATEGORIES[category] : titleCase(chart.mainCategory));
 };
+const chartProductNames = (chart: SellerSizeChart) =>
+  chart.productNames?.length ? chart.productNames : [chart.productName || chartCategoryLabel(chart)];
 const newRows = (): FormRow[] => ['S', 'M', 'L', 'XL'].map(sizeLabel => ({ sizeLabel, sizeSystem: '', measurements: {} }));
 
 export function SellerCategoriesPage() {
@@ -67,7 +70,8 @@ export function SellerCategoriesPage() {
   const filtered = useMemo(() => charts.filter(chart => {
     const departmentMatch = filter === 'ALL' || chart.department === filter;
     const query = search.trim().toLowerCase();
-    return departmentMatch && (!query || `${chart.brandName} ${chart.productName ?? ''} ${chartCategoryLabel(chart)} ${chart.subcategory || ''} ${chart.searchTags?.join(' ') ?? ''}`.toLowerCase().includes(query));
+    const searchable = [chart.brandName, ...chartProductNames(chart), chartCategoryLabel(chart), ...(chart.searchTags ?? [])];
+    return departmentMatch && (!query || searchable.join(' ').toLowerCase().includes(query));
   }), [charts, filter, search]);
 
   const saveChart = (saved: SellerSizeChart) => {
@@ -76,7 +80,7 @@ export function SellerCategoriesPage() {
   };
 
   const archive = async (chart: SellerSizeChart) => {
-    if (!window.confirm(`Archive the ${chart.productName || chartCategoryLabel(chart)} size chart? It will stop appearing in customer recommendations.`)) return;
+    if (!window.confirm(`Archive the size chart for ${chartProductNames(chart).join(', ')}? It will stop appearing in customer recommendations.`)) return;
     try { await archiveSellerSizeChart(chart.id); setCharts(current => current.filter(item => item.id !== chart.id)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not archive size chart.'); }
   };
@@ -98,15 +102,23 @@ export function SellerCategoriesPage() {
       {error && <div className="seller-form-error seller-page-error">{error}</div>}
       {loading ? <div className="seller-loading"><span /><p>Loading size charts…</p></div> : filtered.length ? (
         <section className="seller-chart-grid">
-          {filtered.map(chart => (
-            <article className="seller-chart-card" key={chart.id}>
-              <div className="seller-chart-card-top"><span className="seller-chart-icon"><FiSliders /></span><span className="seller-chart-department">{departmentLabels[chart.department]}</span></div>
-              <div><p className="seller-kicker">{chart.brandName}</p><h2>{chart.productName || chartCategoryLabel(chart)}</h2><p>{chartCategoryLabel(chart)} · {chart.subcategory || 'Standard fit'} · {chart.measurementBasis === 'GARMENT' ? 'Garment measurements' : 'Body measurements'}</p></div>
-              <div className="seller-size-pills">{chart.sizes.map(size => <span key={size.catalogId || displaySize(size)}>{displaySize(size)}</span>)}</div>
-              <div className="seller-chart-measures">{chart.measurementKeys.filter(key => !chart.customMeasurements?.[key]).map(key => <span key={key}>{titleCase(key)}</span>)}{Object.entries(chart.customMeasurements ?? {}).map(([key, label]) => <span key={key}>{label}</span>)}</div>
-              <footer><span>{chart.sizes.length} size{chart.sizes.length === 1 ? '' : 's'} · Stored in cm</span><div><button type="button" onClick={() => setEditing(chart)} title="Edit chart"><FiEdit3 /></button><button className="danger" type="button" onClick={() => void archive(chart)} title="Archive chart"><FiArchive /></button></div></footer>
-            </article>
-          ))}
+          {filtered.map(chart => {
+            const [firstName, ...otherNames] = chartProductNames(chart);
+            return (
+              <article className="seller-chart-card" key={chart.id}>
+                <div className="seller-chart-card-top"><span className="seller-chart-icon"><FiSliders /></span><span className="seller-chart-department">{departmentLabels[chart.department]}</span></div>
+                <div className="seller-chart-names">
+                  <p className="seller-kicker">{chart.brandName}</p>
+                  <h2>{firstName}</h2>
+                  {otherNames.length > 0 && <p>{otherNames.join(' · ')}</p>}
+                  <p>{chartCategoryLabel(chart)} · {chart.measurementBasis === 'GARMENT' ? 'Garment measurements' : 'Body measurements'}</p>
+                </div>
+                <div className="seller-size-pills">{chart.sizes.map(size => <span key={size.catalogId || displaySize(size)}>{displaySize(size)}</span>)}</div>
+                <div className="seller-chart-measures">{chart.measurementKeys.filter(key => !chart.customMeasurements?.[key]).map(key => <span key={key}>{titleCase(key)}</span>)}{Object.entries(chart.customMeasurements ?? {}).map(([key, label]) => <span key={key}>{label}</span>)}</div>
+                <footer><span>{chart.sizes.length} size{chart.sizes.length === 1 ? '' : 's'} · Stored in cm</span><div><button type="button" onClick={() => setEditing(chart)} title="Edit chart"><FiEdit3 /></button><button className="danger" type="button" onClick={() => void archive(chart)} title="Archive chart"><FiArchive /></button></div></footer>
+              </article>
+            );
+          })}
         </section>
       ) : (
         <section className="seller-empty"><span><FiGrid /></span><h2>{charts.length ? 'No matching charts' : 'Create your first size chart'}</h2><p>{charts.length ? 'Try another search or department filter.' : 'Choose a category, name your product, and enter its size measurements.'}</p>{!charts.length && <button className="seller-primary-button compact" type="button" onClick={() => setEditing('new')}><FiPlus /> Create size chart</button>}</section>
@@ -130,11 +142,12 @@ function SizeChartModal({ chart, onClose, onSaved }: {
   const measurementDefaults = initialKeys.some(isFitMeasurement) ? initialKeys : defaults(initialDepartment, initialCategory);
   const [department, setDepartment] = useState<ProductDepartment>(initialDepartment);
   const [category, setCategory] = useState<StandardClothingChoice>(initialCategory);
-  const [productName, setProductName] = useState(chart?.productName ?? '');
+  const [productRows, setProductRows] = useState(() =>
+    (chart ? chartProductNames(chart) : ['']).map((name, index) => ({ id: `saved-${index}`, name })),
+  );
   const [tags, setTags] = useState((chart?.searchTags ?? []).join(', '));
   const [standardKeys, setStandardKeys] = useState<MeasurementFieldKey[]>(measurementDefaults);
   const [primaryKey, setPrimaryKey] = useState(measurementDefaults.find(key => isFitMeasurement(key) && chart?.primaryMeasurementKeys.includes(key)) ?? measurementDefaults.find(isFitMeasurement)!);
-  const [subcategory, setSubcategory] = useState(chart?.subcategory || '');
   const [unit, setUnit] = useState<Unit>('cm');
   const [basis, setBasis] = useState<'BODY' | 'GARMENT'>(chart?.measurementBasis || 'BODY');
   const [rows, setRows] = useState<FormRow[]>(chart?.sizes.map(size => ({ catalogId: size.catalogId, sizeLabel: size.sizeLabel, sizeSystem: size.sizeSystem || '', measurements: Object.fromEntries(Object.entries(size.measurements).map(([key, value]) => [key, String(value)])) })) || newRows());
@@ -211,7 +224,8 @@ function SizeChartModal({ chart, onClose, onSaved }: {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError('');
-    if (!productName.trim()) return setError('Enter a product name.');
+    const productNames = productRows.map(row => row.name.trim());
+    if (productNames.some(name => !name)) return setError('Enter a name for each product.');
     const searchTags = [...new Map(tags.split(',').map(tag => tag.trim()).filter(Boolean)
       .map(tag => [tag.toLowerCase(), tag])).values()];
     if (searchTags.length > 12 || searchTags.some(tag => tag.length > 60)) return setError('Use up to 12 search tags with at most 60 characters each.');
@@ -221,9 +235,9 @@ function SizeChartModal({ chart, onClose, onSaved }: {
       if (!(Number(row.measurements[primaryKey]) > 0)) return setError(`Size ${displaySize(row)} needs a ${labelFor(primaryKey)} measurement.`);
     }
     const payload: SaveSellerSizeChart = {
-      department, mainCategory: category, productName: productName.trim(), searchTags,
+      department, mainCategory: category, productNames, searchTags,
       measurementKeys: standardKeys, primaryMeasurementKey: primaryKey,
-      subcategory: subcategory.trim(), unit, measurementBasis: basis, customMeasurements,
+      unit, measurementBasis: basis, customMeasurements,
       sizes: rows.map((row, index) => ({ catalogId: row.catalogId, sizeLabel: row.sizeLabel.trim(), sizeSystem: row.sizeSystem.trim().toUpperCase(), sizeKey: index + 1, measurements: Object.fromEntries(Object.entries(row.measurements).filter(([, value]) => value !== '' && Number(value) > 0).map(([key, value]) => [key, Number(value)])) })),
     };
     try {
@@ -247,17 +261,39 @@ function SizeChartModal({ chart, onClose, onSaved }: {
                   {categoryOptions(department).map(option => <option value={option.key} key={option.key}>{option.label}</option>)}
                 </select>
               </label>
-              <label><span>Product name</span><input value={productName} onChange={event => setProductName(event.target.value)} maxLength={160} placeholder="e.g. Classic Oxford Shirt" required /></label>
+              <fieldset className="seller-product-names seller-grid-wide">
+                <legend>Product names</legend>
+                <p>All products listed here share this size chart.</p>
+                {productRows.map((row, index) => (
+                  <div key={row.id} className="seller-product-row">
+                    <input
+                      aria-label={`Product name ${index + 1}`}
+                      value={row.name}
+                      onChange={event => {
+                        const name = event.target.value;
+                        setProductRows(current => current.map(item => item.id === row.id ? { ...item, name } : item));
+                      }}
+                      placeholder={index === 0 ? 'e.g. Classic Oxford Shirt' : 'Another product name'}
+                      maxLength={160}
+                      autoFocus={row.id.startsWith('new-')}
+                      required
+                    />
+                    {productRows.length > 1 && (
+                      <button type="button" className="seller-secondary-button small" aria-label={`Remove product name ${index + 1}`}
+                        onClick={() => setProductRows(current => current.filter(item => item.id !== row.id))}>
+                        <FiTrash2 />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {productRows.length < maxProductNames && (
+                  <button type="button" className="seller-secondary-button small" onClick={() => {
+                    const id = `new-${crypto.randomUUID()}`;
+                    setProductRows(current => [...current, { id, name: '' }]);
+                  }}><FiPlus /> Add product name</button>
+                )}
+              </fieldset>
               <label><span>Search tags <small>Optional</small></span><input value={tags} onChange={event => setTags(event.target.value)} maxLength={731} placeholder="e.g. cotton, office, long sleeve" /><small>Separate tags with commas.</small></label>
-              <label>
-                <span>Fit / product line <small>Shown to customers</small></span>
-                <input
-                  value={subcategory}
-                  onChange={event => setSubcategory(event.target.value)}
-                  maxLength={300}
-                  placeholder="e.g. Slim fit, Formal, Core line"
-                />
-              </label>
               <label><span>Input unit</span><select value={unit} onChange={event => changeUnit(event.target.value as Unit)}><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label>
               <label className="seller-grid-wide"><span>Measurement basis</span><div className="seller-segmented"><button type="button" className={basis === 'BODY' ? 'active' : ''} onClick={() => setBasis('BODY')}><strong>Body measurements</strong><small>Chart describes the wearer</small></button><button type="button" className={basis === 'GARMENT' ? 'active' : ''} onClick={() => setBasis('GARMENT')}><strong>Garment measurements</strong><small>Chart includes clothing ease</small></button></div></label>
             </div></section>
@@ -266,7 +302,7 @@ function SizeChartModal({ chart, onClose, onSaved }: {
               <p className="seller-size-system-help" id="size-system-help">Choose or type a size system, then enter the size value, e.g. UK + 10 or EU + 38. Leave the system blank for S, M, L. Customers will see the full label.</p>
               <datalist id="seller-size-systems">{sizeSystems.map(system => <option value={system} key={system} />)}</datalist>
               <fieldset className="seller-measurement-options">
-                <legend>Measurements for this product</legend>
+                <legend>Measurements for this chart</legend>
                 <div>
                   {allMeasurementKeys.map(key => (
                     <label key={key}><input type="checkbox" checked={standardKeys.includes(key)} onChange={() => toggleMeasurement(key)} disabled={isFitMeasurement(key) && standardKeys.includes(key) && standardKeys.filter(isFitMeasurement).length === 1} />{labelFor(key)}</label>

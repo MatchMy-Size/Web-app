@@ -588,7 +588,7 @@ const CSS = `
   button.hp-card-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   .hp-card-brand { font-size: 11px; font-weight: 700; color: var(--ash); letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 4px; }
   .hp-card-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 6px; line-height: 1.35; }
-  .hp-card-sub { font-size: 12px; color: var(--ash); margin-bottom: 12px; }
+  .hp-card-sub { font-size: 12px; color: var(--ash); margin-bottom: 12px; overflow-wrap: anywhere; }
 
   .hp-card-footer {
     display: flex; align-items: center; justify-content: space-between;
@@ -704,8 +704,8 @@ const CSS = `
   .hp-modal-score.unavailable { background: var(--cloud); color: var(--ash); }
   .hp-modal-body { padding: 22px 26px 26px; }
   .hp-modal-eyebrow { margin-bottom: 6px; color: var(--ash); font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; }
-  .hp-modal-title { margin: 0; color: var(--ink); font-family: var(--fd); font-size: 32px; font-weight: 700; line-height: 1.08; letter-spacing: -0.7px; }
-  .hp-modal-subcategory { margin-top: 7px; color: var(--ash); font-size: 13px; }
+  .hp-modal-title { margin: 0; color: var(--ink); font-family: var(--fd); font-size: 32px; font-weight: 700; line-height: 1.08; letter-spacing: -0.7px; overflow-wrap: anywhere; }
+  .hp-modal-subcategory { margin-top: 7px; color: var(--ash); font-size: 13px; overflow-wrap: anywhere; }
   .hp-modal-copy { margin: 15px 0 0; color: var(--ash); font-size: 13.5px; line-height: 1.65; }
   .hp-modal-result {
     display: flex;
@@ -1530,13 +1530,13 @@ function ProductCard({ brand, onOpen }: { brand: CustomerBrandCard; onOpen: (car
         <div className="hp-card-title">{primaryLabel}</div>
         {multiple ? (
           <label className="hp-card-fit-picker">
-            Product / fit
-            <select aria-label={`Product / fit for ${primaryLabel}`} value={fit?.id ?? ''} onChange={event => setSelectedFit(event.target.value)}>
-              <option value="">Choose a product or fit</option>
+            Product
+            <select aria-label={`Product for ${primaryLabel}`} value={fit?.id ?? ''} onChange={event => setSelectedFit(event.target.value)}>
+              <option value="">Choose a product</option>
               {brand.fits.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
-        ) : fit && <div className="hp-card-sub">{fit.label === 'Standard fit' ? fit.productName : fit.label}</div>}
+        ) : fit && <div className="hp-card-sub">{fit.label === 'Standard fit' ? fit.productNames[0] : fit.label}</div>}
         <div className="hp-card-footer" aria-live="polite">
           {card && !measurementUnavailable ? (
             <>
@@ -1644,6 +1644,9 @@ function RecommendationDetailsModal({
         <div className="hp-modal-body">
           <div className="hp-modal-eyebrow">{card.brandDisplay}</div>
           <h2 className="hp-modal-title" id="hp-modal-title">{card.title}</h2>
+          {card.productNames.length > 1 && (
+            <p className="hp-modal-subcategory">Also applies to {card.productNames.slice(1).join(' · ')}</p>
+          )}
           {(card.subCategory || card.category) && (
             <div className="hp-modal-subcategory">{[card.subCategory, card.category].filter(Boolean).join(' · ')}</div>
           )}
@@ -1946,7 +1949,7 @@ export function HomePage() {
   const searchedCards = brandCards.flatMap(brand => {
     if (!terms.length) return [brand];
     const fits = brand.fits.filter(fit => {
-      const text = [brand.brandDisplay, fit.productName, fit.label, ...fit.searchTags].join(' ').toLowerCase();
+      const text = [brand.brandDisplay, ...fit.productNames, fit.label, ...fit.searchTags].join(' ').toLowerCase();
       return terms.every(term => text.includes(term));
     });
     return fits.length ? [{ ...brand, fits }] : [];
@@ -2055,7 +2058,7 @@ export function HomePage() {
                   <span className="hp-section-count">{totalCards}</span>
                 </div>
                 <div className="hp-section-sub">
-                  Choose a product or fit when a brand has more than one size chart.
+                  Choose a product when a brand has more than one size chart.
                 </div>
               </div>
             </div>
