@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FiArrowLeft, FiArrowRight, FiBarChart2, FiChevronRight, FiLogOut, FiSearch, FiShield, FiShoppingBag, FiUsers, FiX } from 'react-icons/fi';
 import { Link, NavLink, Outlet, useSearchParams } from 'react-router-dom';
 
+import { AdminCustomerProfileDetails, adminClothingLabel } from '@/components/admin-customer-profile';
 import { AppLogo } from '@/components/app-logo';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -144,9 +145,9 @@ export function AdminAccountsPage({ role }: { role: ManagedRole }) {
   ];
 
   return (
-    <main className="admin-main">
+    <main className="admin-main" tabIndex={0} aria-labelledby="admin-directory-heading">
       <header className="admin-page-header">
-        <h1>{pluralRole}</h1>
+        <h1 id="admin-directory-heading">{pluralRole}</h1>
         <p>{role === 'seller' ? 'Manage seller profiles, account access, and size chart visibility.' :
           'Manage customer profiles, account access, and feedback.'}</p>
       </header>
@@ -288,10 +289,12 @@ function AccountEditor({ details, saved }: { details: AccountDetails; saved: (da
           <dl className="admin-credentials">
             {seller && <div><dt>Sign-in email</dt><dd>{account.loginEmail || '—'}</dd></div>}
             <div><dt>Account phone</dt><dd>{account.phone || '—'}</dd></div>
+            {!seller && account.address && <div><dt>Address</dt><dd>{account.address}</dd></div>}
           </dl>
           <button className="admin-primary" disabled={busy || !formChanged}>Save profile</button>
         </form>
       </section>
+      {customer?.profile && <AdminCustomerProfileDetails profile={customer.profile} />}
       <section className="admin-detail-section">
         <h3>Account access</h3>
         {confirmStatus ? <div className="admin-confirm">
@@ -324,8 +327,8 @@ function AccountEditor({ details, saved }: { details: AccountDetails; saved: (da
         </ul>}
       </section>}
       {customer && <section className="admin-detail-section">
-        <h3>Measurements and feedback</h3>
-        <p className="admin-muted">{customer.hasMeasurements ? 'Saved measurements' : 'No saved measurements'} · {plural(customer.familyMembers, 'family member')}</p>
+        <h3>Feedback</h3>
+        {!customer.profile && <p className="admin-muted">{customer.hasMeasurements ? 'Saved measurements' : 'No saved measurements'} · {plural(customer.familyMembers, 'family member')}</p>}
         <h4>Website review</h4>
         {customer.review ? <div className="admin-review">
           <strong>{customer.review.rating}/5 · {customer.review.name}</strong>
@@ -337,11 +340,16 @@ function AccountEditor({ details, saved }: { details: AccountDetails; saved: (da
             customer.review?.status === 'HIDDEN' ? 'Website review restored.' : 'Website review hidden.',
           )}>{customer.review.status === 'HIDDEN' ? 'Restore review' : 'Hide review'}</button>
         </div> : <p className="admin-muted">No website review.</p>}
-        <h4>Recent fit feedback</h4>
+        <h4>Fit feedback</h4>
         {customer.fitFeedback.length ? <ul className="admin-records">
-          {customer.fitFeedback.map((entry, index) => <li key={`${entry.updatedAt}-${index}`}><div>
+          {customer.fitFeedback.map((entry, index) => <li key={entry.id ?? `${entry.updatedAt}-${index}`}><div>
             <strong>{entry.brand} · {entry.product}</strong>
-            <small>Size {entry.size} · {entry.outcome.toLowerCase().replaceAll('_', ' ')} · {dateFormat.format(new Date(entry.updatedAt))}</small>
+            <small>Recommended size {entry.size} · {entry.outcome.toLowerCase().replaceAll('_', ' ')} · {dateFormat.format(new Date(entry.updatedAt))}</small>
+            {(entry.category || entry.experience || entry.score != null) && <small>{[
+              adminClothingLabel(entry.category ?? null), entry.experience?.toLowerCase(),
+              entry.score != null ? `${entry.score}% match` : null,
+              entry.confidence ? `${entry.confidence.toLowerCase()} confidence` : null,
+            ].filter(Boolean).join(' · ')}</small>}
             {entry.note && <p>{entry.note}</p>}
           </div></li>)}
         </ul> : <p className="admin-muted">No fit feedback.</p>}

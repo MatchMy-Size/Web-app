@@ -22,7 +22,7 @@
 .admin-layout { display: grid; grid-template-columns: 228px minmax(0, 1fr); }
 .admin-sidebar {
   background: #172822; color: #edf5ef; display: flex; flex-direction: column; gap: 32px;
-  padding: 28px 18px 20px; align-self: start; position: sticky; top: 0; min-height: 100dvh;
+  padding: 28px 18px 20px;
 }
 .admin-brand { display: flex; gap: 10px; align-items: center; color: inherit; text-decoration: none; }
 .admin-brand strong { display: block; font-size: 17px; letter-spacing: -.02em; }
@@ -126,17 +126,53 @@
 .admin-records li:first-child { border-top: 0; }
 .admin-records button { flex-shrink: 0; }
 .admin-review p { margin: 5px 0; }
+.mms-admin .admin-customer-facts {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px;
+}
+.admin-customer-facts dt, .admin-measurement-values dt { color: var(--admin-muted); }
+.admin-customer-facts dd, .admin-measurement-values dd { margin: 0; }
+.admin-measurement-profiles, .admin-family-profiles { display: grid; gap: 8px; }
+.admin-measurement-profile, .admin-family-profile {
+  border: 1px solid var(--admin-line); border-radius: 8px; background: #f8faf8;
+}
+.admin-measurement-profile { padding: 9px 12px; }
+.admin-measurement-profile header, .admin-family-profile summary {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+}
+.admin-measurement-profile header small, .admin-family-profile summary small, .admin-measurement-values small {
+  display: block; color: var(--admin-muted); font-size: 11px;
+}
+.mms-admin .admin-measurement-values {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-top: 7px;
+}
+.admin-measurement-values > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 7px;
+  border-top: 1px solid var(--admin-line); padding-block: 5px;
+}
+.admin-measurement-values dd { font-weight: 700; white-space: nowrap; }
+.admin-family-profile summary { cursor: pointer; list-style: none; padding: 10px 12px; }
+.admin-family-profile summary::-webkit-details-marker { display: none; }
+.admin-family-profile[open] summary svg { transform: rotate(180deg); }
+.admin-family-profile-content { padding: 0 12px 12px; }
+.admin-size-recommendations { margin-top: 10px; }
+.admin-size-recommendations label { display: grid; gap: 4px; margin-bottom: 7px; }
+.admin-size-recommendations .admin-error { margin-top: 8px; }
 .admin-login { display: grid; place-items: center; padding: 20px; }
 .admin-login-card { width: min(100%, 410px); border: 1px solid var(--admin-line); background: white; border-radius: 14px; padding: 28px; }
 .admin-login-card h1 { margin: 14px 0; }
 .admin-login form { display: grid; gap: 14px; }
 .admin-back { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; color: var(--admin-accent); }
+@media (min-width: 681px) {
+  .admin-layout { height: 100dvh; grid-template-rows: minmax(0, 1fr); }
+  .admin-sidebar, .admin-main { min-height: 0; overflow-y: auto; }
+  .admin-main:focus-visible { outline-offset: -3px; }
+}
 @media (max-width: 940px) {
   .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
   .admin-layout { grid-template-columns: minmax(0, 1fr); }
-  .admin-sidebar { position: static; min-height: 0; display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 14px; }
+  .admin-sidebar { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 14px; }
   .admin-sidebar nav { grid-column: 1 / -1; grid-row: 2; display: flex; }
   .admin-identity { margin-top: 0; border-top: 0; padding-top: 0; }
   .admin-identity div { display: none; }
@@ -148,5 +184,6 @@
   .admin-table :is(td, th) { padding-inline: 10px; }
   .admin-table :is(td, th):nth-child(2), .admin-table :is(td, th):nth-child(4) { display: none; }
   .admin-profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .mms-admin .admin-measurement-values { grid-template-columns: minmax(0, 1fr); }
   .admin-dialog { width: calc(100% - 16px); inset: 8px; max-height: calc(100dvh - 16px); }
 }
