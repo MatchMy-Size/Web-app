@@ -39,6 +39,11 @@ public class AuthController {
         @NotBlank String password
     ) {}
 
+    record AdminLoginRequest(
+        @NotBlank @Email @Size(max = 254) String email,
+        @NotBlank @Size(max = 128) String password
+    ) {}
+
     record SellerRegisterRequest(
         @NotBlank String phoneNumber,
         @NotBlank @Email String email,
@@ -93,6 +98,11 @@ public class AuthController {
             request.address(),
             request.photoUrl()
         ));
+    }
+
+    @PostMapping("/admin/login")
+    ApiResponse<Map<String, Object>> adminLogin(@Valid @RequestBody AdminLoginRequest request) {
+        return ApiResponse.success(authService.adminLogin(request.email(), request.password()));
     }
 
     @PostMapping("/refresh")

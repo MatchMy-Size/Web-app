@@ -29,18 +29,29 @@ public class IdentityService {
         }
 
         var existing = users.findByAuthUserId(authUserId);
-        if (existing.isPresent()) return existing.get();
+        if (existing.isPresent()) return requireActive(existing.get());
 
         var phoneNumber = jwt.getClaimAsString("phone");
         if (phoneNumber == null) {
             phoneNumber = metadataText(jwt.getClaim("user_metadata"), "phone_number");
         }
-        return users.upsertAuthentication(authUserId, jwt.getClaimAsString("email"), phoneNumber);
+        return requireActive(users.upsertAuthentication(authUserId, jwt.getClaimAsString("email"), phoneNumber));
     }
 
     @Transactional
     public AppUser linkAuthUser(UUID authUserId, String authEmail, String phoneNumber) {
         return users.upsertAuthentication(authUserId, authEmail, phoneNumber);
+    }
+
+    public static boolean hasAdminRole(AppUser user) {
+        return "admin".equals(user.role()) || "super_admin".equals(user.role());
+    }
+
+    static AppUser requireActive(AppUser user) {
+        if (!"active".equals(user.status())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "account_inactive", "Your MatchMySize account is inactive.");
+        }
+        return user;
     }
 
     private String metadataText(Object rawMetadata, String key) {

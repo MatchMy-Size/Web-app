@@ -9,6 +9,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -34,5 +36,11 @@ public class GlobalExceptionHandler {
         log.error("Unhandled API error", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
             .body(ApiErrorResponse.error("An unexpected server error occurred.", "internal_error"));
+    }
+
+    @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class})
+    ResponseEntity<ApiErrorResponse> handleRequestParameterValidation(Exception exception) {
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.error("One or more request parameters are invalid.", "validation_error"));
     }
 }

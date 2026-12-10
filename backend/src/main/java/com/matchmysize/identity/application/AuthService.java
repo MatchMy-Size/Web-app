@@ -124,6 +124,21 @@ public class AuthService {
         return sessionResponse(session, linked);
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> adminLogin(String email, String password) {
+        var admin = users.findByAuthEmail(email.trim())
+            .filter(IdentityService::hasAdminRole)
+            .filter(user -> "active".equals(user.status()))
+            .orElseThrow(this::invalidAdminCredentials);
+        var session = supabase.signIn(admin.authEmail(), password);
+        if (!admin.authUserId().equals(session.user().id())) throw invalidAdminCredentials();
+        return sessionResponse(session, admin);
+    }
+
+    private ApiException invalidAdminCredentials() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Incorrect administrator email or password.");
+    }
+
     @Transactional
     public Map<String, Object> refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -196,6 +211,7 @@ public class AuthService {
     }
 
     private Map<String, Object> sessionResponse(SupabaseSession session, AppUser appUser) {
+        IdentityService.requireActive(appUser);
         var response = new LinkedHashMap<String, Object>();
         response.put("accessToken", session.accessToken());
         response.put("refreshToken", session.refreshToken());

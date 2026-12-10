@@ -45,7 +45,6 @@ public class SiteFeedbackRepository {
                     display_name = excluded.display_name,
                     rating = excluded.rating,
                     message = excluded.message,
-                    publication_status = 'PUBLISHED',
                     updated_at = now()
                 returning id, display_name, rating, message, created_at, updated_at
                 """)

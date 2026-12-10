@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppShell } from '@/components/app-shell';
-import { CustomerRoute, PublicOnlyRoute, SellerRoute } from '@/components/route-guard';
+import { AdminRoute, CustomerRoute, PublicOnlyRoute, SellerRoute } from '@/components/route-guard';
 import { SellerShell } from '@/components/seller-shell';
 import { StartupSplash } from '@/components/startup-splash';
 import { AddPreferencePage } from '@/pages/add-preference-page';
+import { AdminAccountsPage, AdminLoginPage, AdminShell } from '@/pages/admin-pages';
 import { ChangePasswordPage, ForgotPasswordPage } from '@/pages/change-password-page';
 import { ExplorePage } from '@/pages/explore-page';
 import { EmptyHomePage } from '@/pages/empty-home-page';
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/seller/login" element={<SellerLoginPage />} />
           <Route path="/seller/forgot-password" element={<ForgotPasswordPage portal="seller" />} />
           <Route path="/seller/register" element={<SellerRegisterPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
         </Route>
 
         <Route element={<CustomerRoute />}>
@@ -72,6 +74,14 @@ export default function App() {
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<SellerDashboardPage />} />
             <Route path="categories" element={<SellerCategoriesPage />} />
+          </Route>
+        </Route>
+
+        <Route element={<AdminRoute />}>
+          <Route path="/admin" element={<AdminShell />}>
+            <Route index element={<Navigate to="customers" replace />} />
+            <Route path="customers" element={<AdminAccountsPage key="customer" role="customer" />} />
+            <Route path="sellers" element={<AdminAccountsPage key="seller" role="seller" />} />
           </Route>
         </Route>
 

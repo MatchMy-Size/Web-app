@@ -37,6 +37,15 @@ export const signInSeller = async (
   return storeSession(session);
 };
 
+export const signInAdmin = async (email: string, password: string): Promise<AuthResult> => {
+  const session = await apiRequest<SessionResponse>('/api/auth/admin/login', {
+    method: 'POST',
+    authenticated: false,
+    body: { email: email.trim(), password },
+  });
+  return storeSession(session);
+};
+
 export type SellerRegistration = {
   phoneNumber: string;
   email: string;
