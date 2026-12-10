@@ -24,12 +24,14 @@ import org.mockito.Mockito;
 
 class AdminServiceTest {
     private AdminRepository repository;
+    private AdminCustomerProfiles customerProfiles;
     private AdminService service;
 
     @BeforeEach
     void setup() {
         repository = Mockito.mock(AdminRepository.class);
-        service = new AdminService(repository);
+        customerProfiles = Mockito.mock(AdminCustomerProfiles.class);
+        service = new AdminService(repository, customerProfiles);
     }
 
     @ParameterizedTest
@@ -37,7 +39,7 @@ class AdminServiceTest {
     void deniesNonAdminOrInactiveAccountsBeforeReadingCustomerData(String role, String status) {
         assertThatThrownBy(() -> service.details(user(role, status), 4))
             .isInstanceOf(ApiException.class).hasMessage("Administrator access is required.");
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, customerProfiles);
     }
 
     @Test

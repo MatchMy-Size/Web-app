@@ -1,5 +1,6 @@
 package com.matchmysize.admin.infrastructure;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -22,8 +23,11 @@ public class AdminRepository {
 
     public record Overview(long customers, long sellers, long suspended, long publishedCharts) {}
     public record Chart(UUID id, String name, String category, String department, long sizes, boolean hidden) {}
-    public record CustomerRecords(boolean hasMeasurements, long familyMembers, List<FitFeedback> fitFeedback, Review review) {}
-    public record FitFeedback(String product, String brand, String size, String outcome, String note, OffsetDateTime updatedAt) {}
+    public record CustomerFeedback(List<FitFeedback> fitFeedback, Review review) {}
+    public record FitFeedback(
+        UUID id, String product, String brand, String size, String category, String measurementProfileKey,
+        String experience, String outcome, BigDecimal score, String confidence, String note, OffsetDateTime updatedAt
+    ) {}
     public record Review(String name, int rating, String message, String status) {}
     public record Activity(String action, String subject, String actor, OffsetDateTime createdAt) {}
 
@@ -146,21 +150,18 @@ public class AdminRepository {
         return jdbc.sql(sql).param("chartId", chartId).update() > 0;
     }
 
-    public CustomerRecords customerRecords(long id) {
-        var hasMeasurements = jdbc.sql("""
-                select exists(select 1 from customer_measurements where app_user_id = :id)
-                """)
-            .param("id", id).query(Boolean.class).single();
-        var familyMembers = jdbc.sql("select count(*) from family_members where app_user_id = :id")
-            .param("id", id).query(Long.class).single();
+    public CustomerFeedback customerFeedback(long id) {
         var feedback = jdbc.sql("""
-                select product_title, brand_name, recommended_size, outcome, note, updated_at
+                select id, product_title, brand_name, recommended_size, category, measurement_profile_key,
+                       experience, outcome, recommendation_score, confidence, note, updated_at
                   from fit_feedback where app_user_id = :id
-                 order by updated_at desc, id desc limit 10
+                 order by updated_at desc, id desc
                 """)
             .param("id", id)
-            .query((rs, n) -> new FitFeedback(rs.getString("product_title"), rs.getString("brand_name"),
-                rs.getString("recommended_size"), rs.getString("outcome"), rs.getString("note"),
+            .query((rs, n) -> new FitFeedback(rs.getObject("id", UUID.class), rs.getString("product_title"),
+                rs.getString("brand_name"), rs.getString("recommended_size"), rs.getString("category"),
+                rs.getString("measurement_profile_key"), rs.getString("experience"), rs.getString("outcome"),
+                rs.getBigDecimal("recommendation_score"), rs.getString("confidence"), rs.getString("note"),
                 rs.getObject("updated_at", OffsetDateTime.class)))
             .list();
         var review = jdbc.sql("""
@@ -170,7 +171,7 @@ public class AdminRepository {
             .query((rs, n) -> new Review(rs.getString("display_name"), rs.getInt("rating"),
                 rs.getString("message"), rs.getString("publication_status")))
             .optional().orElse(null);
-        return new CustomerRecords(hasMeasurements, familyMembers, feedback, review);
+        return new CustomerFeedback(feedback, review);
     }
 
     public boolean updateReviewVisibility(long id, String status) {

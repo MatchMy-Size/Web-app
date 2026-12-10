@@ -5,12 +5,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.matchmysize.admin.application.AdminCustomerProfiles.CustomerProfile;
 import com.matchmysize.admin.infrastructure.AdminRepository;
 import com.matchmysize.admin.infrastructure.AdminRepository.Account;
 import com.matchmysize.admin.infrastructure.AdminRepository.Activity;
 import com.matchmysize.admin.infrastructure.AdminRepository.Chart;
-import com.matchmysize.admin.infrastructure.AdminRepository.CustomerRecords;
+import com.matchmysize.admin.infrastructure.AdminRepository.FitFeedback;
 import com.matchmysize.admin.infrastructure.AdminRepository.Overview;
+import com.matchmysize.admin.infrastructure.AdminRepository.Review;
 import com.matchmysize.identity.application.IdentityService;
 import com.matchmysize.identity.infrastructure.AppUserRepository.AppUser;
 import com.matchmysize.shared.api.ApiException;
@@ -24,12 +26,17 @@ public class AdminService {
 
     public record AccountPage(List<Account> accounts, long total, int page, int pageSize) {}
     public record AccountDetails(Account account, List<Chart> charts, CustomerRecords customer, List<Activity> activity) {}
+    public record CustomerRecords(
+        boolean hasMeasurements, int familyMembers, List<FitFeedback> fitFeedback, Review review, CustomerProfile profile
+    ) {}
     public record ProfileChange(String name, String businessName, String email, String address) {}
 
     private final AdminRepository repository;
+    private final AdminCustomerProfiles customerProfiles;
 
-    public AdminService(AdminRepository repository) {
+    public AdminService(AdminRepository repository, AdminCustomerProfiles customerProfiles) {
         this.repository = repository;
+        this.customerProfiles = customerProfiles;
     }
 
     @Transactional(readOnly = true)
@@ -146,7 +153,15 @@ public class AdminService {
     private AccountDetails details(Account account) {
         var seller = "seller".equals(account.role());
         return new AccountDetails(account, seller ? repository.charts(account.id()) : List.of(),
-            seller ? null : repository.customerRecords(account.id()), repository.activity(account.id()));
+            seller ? null : customerRecords(account), repository.activity(account.id()));
+    }
+
+    private CustomerRecords customerRecords(Account account) {
+        var profile = customerProfiles.read(account);
+        var feedback = repository.customerFeedback(account.id());
+        var hasMeasurements = profile.self().measurementProfiles().stream()
+            .anyMatch(entry -> !entry.measurements().isEmpty());
+        return new CustomerRecords(hasMeasurements, profile.familyMembers().size(), feedback.fitFeedback(), feedback.review(), profile);
     }
 
     private String optionalText(String value) {

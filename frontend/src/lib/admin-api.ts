@@ -30,13 +30,46 @@ export interface AdminAccountPage {
   pageSize: number;
 }
 
+export interface AdminMeasurementProfile {
+  key: string;
+  clothing: string | null;
+  clothingLabel: string | null;
+  gender: string | null;
+  unit: 'cm' | 'in';
+  active: boolean;
+  measurements: { key: string; label: string | null; value: number; primary: boolean }[];
+}
+
+export interface AdminCustomerPerson {
+  id: string;
+  name: string | null;
+  relation: string | null;
+  gender: string | null;
+  preferredClothing: string | null;
+  preferredClothingLabel: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  updatedAt: string | null;
+  measurementProfiles: AdminMeasurementProfile[];
+}
+
+export interface AdminCustomerProfile {
+  self: AdminCustomerPerson;
+  familyMembers: AdminCustomerPerson[];
+}
+
 export interface AccountDetails {
   account: AdminAccount;
   charts: { id: string; name: string; category: string; department: string; sizes: number; hidden: boolean }[];
   customer: {
     hasMeasurements: boolean;
     familyMembers: number;
-    fitFeedback: { product: string; brand: string; size: string; outcome: string; note: string | null; updatedAt: string }[];
+    profile?: AdminCustomerProfile;
+    fitFeedback: {
+      id?: string; product: string; brand: string; size: string; category?: string; measurementProfileKey?: string;
+      experience?: string; outcome: string; score?: number; confidence?: string; note: string | null; updatedAt: string;
+    }[];
     review: { name: string; rating: number; message: string; status: string } | null;
   } | null;
   activity: { action: string; subject: string | null; actor: string; createdAt: string }[];
