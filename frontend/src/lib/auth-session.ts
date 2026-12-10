@@ -3,7 +3,7 @@ export type SessionUser = {
   email: string | null;
   phoneNumber: string | null;
   displayName: string | null;
-  role: 'customer' | 'seller' | 'admin' | string | null;
+  role: 'customer' | 'seller' | 'admin' | 'super_admin' | string | null;
   status: string | null;
 };
 

@@ -35,7 +35,7 @@ await Promise.all([
   writeFile(indexPath, indexHtml.replaceAll('__MATCHMYSIZE_SITE_URL__', siteUrl), 'utf8'),
   writeFile(
     robotsPath,
-    `User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /auth/\nDisallow: /seller/\n\nSitemap: ${siteUrl}/sitemap.xml\n`,
+    `User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /auth/\nDisallow: /seller/\nDisallow: /admin/\n\nSitemap: ${siteUrl}/sitemap.xml\n`,
     'utf8',
   ),
   writeFile(

@@ -73,9 +73,8 @@ public class FitFeedbackRepository {
                            nullif(trim(raw_data ->> 'size'), ''),
                            'N/A'
                        ) as resolved_size
-                  from brand_size_measurements
+                  from published_size_measurements
                  where catalog_id = :catalogId
-                   and active = true
                 """)
             .param("catalogId", catalogId)
             .query((rs, rowNum) -> new CatalogRecommendation(

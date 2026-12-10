@@ -127,6 +127,9 @@ export const apiRequest = async <T,>(path: string, options: ApiRequestOptions = 
 
   const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
   if (!response.ok || payload.status === 'error') {
+    if (accessToken && payload.code === 'account_inactive' && getAuthSession()?.accessToken === accessToken) {
+      clearAuthSession();
+    }
     throw new ApiError(
       payload.message || `Request failed with status ${response.status}.`,
       response.status,

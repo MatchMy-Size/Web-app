@@ -282,6 +282,7 @@ export function CustomerRoute() {
   if (loading) return <GuardLoading variant="profile" />;
   if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname }} />;
   if (user.role === 'seller') return <Navigate to="/seller/dashboard" replace />;
+  if (isAdminRole(user.role)) return <Navigate to="/admin" replace />;
   return <Outlet />;
 }
 
@@ -291,7 +292,20 @@ export function SellerRoute() {
 
   if (loading) return <GuardLoading variant="profile" />;
   if (!user) return <Navigate to="/seller/login" replace state={{ from: location.pathname }} />;
+  if (isAdminRole(user.role)) return <Navigate to="/admin" replace />;
   if (user.role !== 'seller') return <Navigate to="/app/home" replace />;
+  return <Outlet />;
+}
+
+export const isAdminRole = (role: string | null) => role === 'admin' || role === 'super_admin';
+
+export function AdminRoute() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) return <GuardLoading />;
+  if (!user) return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+  if (!isAdminRole(user.role)) return <Navigate to={user.role === 'seller' ? '/seller/dashboard' : '/app/home'} replace />;
   return <Outlet />;
 }
 
@@ -299,6 +313,9 @@ export function PublicOnlyRoute() {
   const { user, loading } = useAuth();
 
   if (loading) return <GuardLoading variant="auth" />;
-  if (user) return <Navigate to={user.role === 'seller' ? '/seller/dashboard' : '/app/home'} replace />;
+  if (user) {
+    const destination = isAdminRole(user.role) ? '/admin' : user.role === 'seller' ? '/seller/dashboard' : '/app/home';
+    return <Navigate to={destination} replace />;
+  }
   return <Outlet />;
 }

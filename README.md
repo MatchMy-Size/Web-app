@@ -30,6 +30,12 @@ Legacy customer accounts were intentionally reset. Seller and super-admin identi
 - `/seller/categories` creates and edits seller-owned clothing categories and size charts. Each size accepts an optional system such as UK, US, or EU (including custom labels) alongside its size value. Customers see the full label, e.g. UK 10, in recommendations and can view the chart's available sizes in recommendation details. Measurements may be entered in cm or inches and are persisted in cm.
 - Product inventory management is intentionally excluded. Seller data is scoped by the authenticated seller ID and flows into the existing customer recommendation catalog.
 
+## Admin Console
+
+Sign in at `/admin/login` with the email and password of an active `admin` or `super_admin` account. The customer and seller directories support profile edits and account suspension or reactivation. Administrators can also manage seller chart visibility, moderate customer website reviews, and review account activity.
+
+The backend applies Flyway migration V13 during deployment. Deploy the backend before publishing the frontend with the new console.
+
 ## Local development
 
 1. Start a database for the backend.

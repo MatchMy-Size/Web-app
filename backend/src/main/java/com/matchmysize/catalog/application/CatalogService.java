@@ -42,8 +42,7 @@ public class CatalogService {
     public CatalogBootstrap bootstrap() {
         var brandRows = jdbc.sql("""
                 select catalog_id, size_chart_id, raw_data::text as raw_json
-                  from brand_size_measurements
-                 where active = true
+                  from published_size_measurements
                  order by brand_name nulls last, size_key nulls last, catalog_id
                 """)
             .query((rs, rowNum) -> {
@@ -61,7 +60,7 @@ public class CatalogService {
         jdbc.sql("""
                 select distinct seller.source_account_id,
                        seller.profile_data::text as profile_json
-                  from brand_size_measurements catalog
+                  from published_size_measurements catalog
                   join app_users seller on seller.id = catalog.seller_app_user_id
                  where seller.role = 'seller'
                  order by seller.source_account_id
@@ -83,12 +82,11 @@ public class CatalogService {
     public CatalogSummary summary() {
         var brandCount = jdbc.sql("""
                 select count(distinct coalesce(nullif(trim(business_name), ''), nullif(trim(brand_name), '')))
-                  from brand_size_measurements
-                 where active = true
+                  from published_size_measurements
                 """)
             .query(Long.class)
             .single();
-        var catalogRowCount = jdbc.sql("select count(*) from brand_size_measurements where active = true")
+        var catalogRowCount = jdbc.sql("select count(*) from published_size_measurements")
             .query(Long.class)
             .single();
         var sellerCount = jdbc.sql("""
@@ -99,9 +97,8 @@ public class CatalogService {
             .single();
         var brandNames = jdbc.sql("""
                 select distinct coalesce(nullif(trim(business_name), ''), nullif(trim(brand_name), '')) as brand_name
-                  from brand_size_measurements
-                 where active = true
-                   and coalesce(nullif(trim(business_name), ''), nullif(trim(brand_name), '')) is not null
+                  from published_size_measurements
+                 where coalesce(nullif(trim(business_name), ''), nullif(trim(brand_name), '')) is not null
                  order by brand_name
                 """)
             .query(String.class)
