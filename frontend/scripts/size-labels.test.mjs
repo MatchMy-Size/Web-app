@@ -11,6 +11,10 @@ const server = await createServer({
 after(() => server.close());
 const { buildBrandRecommendationResult } = await server.ssrLoadModule('/src/lib/size-recommendation.ts');
 
+const { categoryProfile, chartFields, finderBrands, filterBrands } =
+  await server.ssrLoadModule('/src/lib/size-finder.ts');
+const { extractMeasurementProfiles, prefillMeasurements } = await server.ssrLoadModule('/src/lib/recommendation-view.ts');
+
 const customer = {
   gender: 'women', preferredClothing: 'dress', unit: 'cm',
   measurements: { bust: 90 }, primaryMeasurementKeys: ['bust'],
@@ -198,8 +202,7 @@ test('a custom garment uses only the fields defined on the selected chart', () =
   assert.equal(buildBrandRecommendationResult({ customer, brandRows: [customRow] }).brands.length, 0);
 });
 
-test('reuses saved chest in the requested unit but keeps garment-specific length separate', async () => {
-  const { extractMeasurementProfiles, prefillMeasurements } = await server.ssrLoadModule('/src/lib/recommendation-view.ts');
+test('reuses saved chest in the requested unit but keeps garment-specific length separate', () => {
   const profiles = extractMeasurementProfiles({
     gender: 'men', activeMeasurementProfileKey: 'men_tshirt',
     measurementProfiles: {
@@ -209,4 +212,57 @@ test('reuses saved chest in the requested unit but keeps garment-specific length
   });
   const fields = [{ key: 'chest', label: 'Chest' }, { key: 'length', label: 'Length' }, { key: 'waist', label: 'Waist' }];
   assert.deepEqual(prefillMeasurements(profiles, fields, 'cm', 'men'), { chest: '101.6' });
+});
+
+test('the finder can browse a product before measurement without inventing a size', () => {
+  const published = row('published', 'UK 10', {
+    productName: 'Tea Dress', clothingType: 'dresses', measurementKeys: ['bust', 'waist'],
+    measurements: { bust: 90, waist: 74 },
+  });
+  const rows = [published, row('old', 'UK 12', { isActive: false }), row('other', 'M', { gender: 'men' })];
+  const category = categoryProfile('women', 'dresses', [], rows);
+  const brands = finderBrands(category, rows, {});
+  assert.equal(brands.length, 1);
+  const [fit] = brands[0].fits;
+  assert.equal(fit.recommendation, null);
+  assert.deepEqual(fit.rows, [published]);
+  assert.deepEqual(chartFields(fit.rows, category.template).map(f => [f.key, f.isPrimary]),
+    [['bust', true], ['waist', false]]);
+  assert.deepEqual(buildBrandRecommendationResult({ customer: {}, brandRows: rows }).brands, []);
+});
+
+test('finder search keeps aliases and tags scoped to the correct chart and brand', () => {
+  const shared = { clothingType: 'tops', measurementKeys: ['bust'] };
+  const rows = [
+    row('tank', 'M', { ...shared, productNames: ['Tank', 'Cami'], searchTags: ['cropped'] }),
+    row('blouse', 'L', { ...shared, sizeChartId: 'chart-b', productName: 'Blouse' }),
+    row('retired', 'XS', { ...shared, sizeChartId: 'old', productName: 'Old Tee', isActive: false }),
+  ];
+  const profiles = extractMeasurementProfiles(customer);
+  const category = categoryProfile('women', 'tops', profiles, rows);
+  const brands = finderBrands(category, rows, {});
+  assert.equal(brands.length, 1);
+  assert.equal(brands[0].fits.length, 2);
+  assert.equal(filterBrands(brands, 'Tops', 'test CROPPED cami')[0].fits[0].recommendation.recommendedSize, 'M');
+  assert.equal(filterBrands(brands, 'Tops', 'top blouse')[0].fits[0].recommendation.recommendedSize, 'L');
+  assert.deepEqual(filterBrands(brands, 'Tops', 'old tee'), []);
+  assert.deepEqual(filterBrands(brands, 'Tops', 'cropped blouse'), []);
+});
+
+test('finder prefers saved category values and only reuses compatible body measurements', () => {
+  const profiles = extractMeasurementProfiles({
+    gender: 'women', activeMeasurementProfileKey: 'women_tops',
+    measurementProfiles: {
+      women_tops: { measurements: { bust: 89, length: 54 }, unit: 'cm' },
+      women_bottoms: { measurements: { waist: 30, inseam: 28 }, unit: 'in' },
+      women_dresses: { measurements: { bust: 92 }, unit: 'cm' },
+      men_bottoms: { gender: 'men', measurements: { hip: 100 }, unit: 'cm' },
+    },
+  });
+  const category = categoryProfile('women', 'dresses', profiles, []);
+  assert.deepEqual(category.measurements, { bust: 92, waist: 76.2 });
+  assert.equal(category.template.profileKey, 'women_dresses');
+  const rows = [row('dress', 'UK 10', { measurements: { bust: 92, waist: 78 } })];
+  assert.equal(finderBrands(category, rows, {})[0].fits[0].recommendation.recommendedSize, 'UK 10');
+  assert.deepEqual(profiles.find(p => p.profileKey === 'women_dresses').measurements, { bust: 92 });
 });
