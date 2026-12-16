@@ -1,20 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { useProfileSubject } from '@/context/profile-subject-context';
-import { CLOTHING_OPTIONS_BY_GENDER, GARMENT_CATEGORIES, isCustomClothingChoice, normalizeGender, type ClothingOption } from '@/lib/measurement';
+import { GARMENT_CATEGORIES, isCustomClothingChoice, normalizeGender } from '@/lib/measurement';
 import { buildCustomClothingTemplates } from '@/lib/custom-clothing';
 import type { BrandSizeMeasurementRecord } from '@/lib/brand-size-measurements';
 import { fetchCatalogBootstrap } from '@/lib/catalog-api';
-import { buildBrandRecommendationResult } from '@/lib/size-recommendation';
 import type { SellerPublicProfile } from '@/lib/seller-public-profile';
 import {
-  buildFallbackOptions,
   extractMeasurementProfiles,
-  getChoiceLabel,
   normalizeGenderOrCategory,
   type CustomerMeasurementProfile,
   type CustomerProfileData,
-  type RecommendationSection,
 } from '@/lib/recommendation-view';
 
 type UseRecommendationDataOptions = {
@@ -113,43 +109,9 @@ export function useRecommendationData(
     return savedGenders.length === 1 ? savedGenders[0] : null;
   }, [activeProfileKey, measurementProfiles, profile?.gender]);
 
-  const sections = useMemo<RecommendationSection[]>(() => {
-    return measurementProfiles
-      .filter(entry => entry.preferredClothing && !isCustomClothingChoice(entry.preferredClothing))
-      .map((profileEntry) => {
-        const result = buildBrandRecommendationResult({
-          customer: {
-            measurements: profileEntry.measurements,
-            unit: profileEntry.unit,
-            averagePoint: profileEntry.averagePoint,
-            gender: profileEntry.gender,
-            preferredClothing: profileEntry.preferredClothing,
-            primaryMeasurementKeys: profileEntry.primaryMeasurementKeys,
-          },
-          brandRows,
-          limit: Infinity,
-        });
-
-        return {
-          profileKey: profileEntry.profileKey,
-          choice: profileEntry.preferredClothing,
-          label: profileEntry.preferredClothingLabel,
-          recommendations: result.recommendations,
-          brands: result.brands,
-          status: result.status,
-        };
-      });
-  }, [brandRows, measurementProfiles]);
-
   const customTemplates = useMemo(() => buildCustomClothingTemplates(brandRows, effectiveGender), [brandRows, effectiveGender]);
 
-  const categoryOptions = useMemo<ClothingOption[]>(() => {
-    if (effectiveGender) return CLOTHING_OPTIONS_BY_GENDER[effectiveGender];
-    return buildFallbackOptions(measurementProfiles).filter(option => !isCustomClothingChoice(option.key));
-  }, [effectiveGender, measurementProfiles]);
-
   const normalizedGender = effectiveGender ?? normalizeGenderOrCategory(profile?.gender);
-  const activeSectionKey = sections.find((section) => section.profileKey === activeProfileKey)?.profileKey ?? sections[0]?.profileKey ?? null;
 
   return {
     profile,
@@ -157,23 +119,9 @@ export function useRecommendationData(
     sellers,
     brandRows,
     customTemplates,
-    sections,
-    categoryOptions,
     measurementProfiles,
     normalizedGender,
-    activeSectionKey,
     loading: profilesLoading || catalogLoading,
     error: profilesError ?? catalogError,
   };
 }
-
-export const getCategoryBadge = (sections: RecommendationSection[], choice: string | null) => {
-  const section = sections.find((entry) => entry.choice === choice);
-  if (!section) return 'Add sizes';
-  if (section.status === 'no-reliable-match') return 'No reliable fit';
-  if (section.status === 'no-comparable-key-measurements') return 'Primary measurement unavailable';
-  return `${section.recommendations.length} matches`;
-};
-
-export const resolveSectionLabel = (profile: CustomerMeasurementProfile) =>
-  getChoiceLabel(normalizeGenderOrCategory(profile.gender), profile.preferredClothing, profile.preferredClothingLabel);

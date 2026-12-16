@@ -17,6 +17,8 @@ type RecommendationInput = {
   customer: CustomerMeasurementProfile;
   brandRows: BrandSizeMeasurementRecord[];
   limit?: number;
+  /** Allow browsing published products before the first measurement is saved. */
+  browse?: boolean;
 };
 
 export type BrandRecommendation = {
@@ -61,6 +63,7 @@ export type BrandFitOption = {
   productNames: string[];
   searchTags: string[];
   recommendation: BrandRecommendation | null;
+  rows: BrandSizeMeasurementRecord[];
 };
 
 export type BrandFitGroup = {
@@ -154,7 +157,7 @@ const normalizeToken = (value: string | null | undefined) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
-const normalizeMeasurementKey = (key: string) => {
+export const normalizeMeasurementKey = (key: string) => {
   if (key.startsWith("custom_")) return key;
   const normalized = normalizeToken(key);
 
@@ -208,7 +211,7 @@ const usesInches = (unit: unknown) =>
 const toCentimetres = (value: number, unit: unknown) =>
   usesInches(unit) ? Number((value * 2.54).toFixed(2)) : value;
 
-const toNumericMeasurements = (raw: unknown, sourceUnit?: unknown): NumericMeasurements => {
+export const toNumericMeasurements = (raw: unknown, sourceUnit?: unknown): NumericMeasurements => {
   if (!raw || typeof raw !== 'object') {
     return {};
   }
@@ -508,7 +511,7 @@ const getTitle = (record: BrandSizeMeasurementRecord) =>
   ) ??
   'Recommended item';
 
-const getSizeLabel = (record: BrandSizeMeasurementRecord) =>
+export const getSizeLabel = (record: BrandSizeMeasurementRecord) =>
   firstText(record.sizeLabels, record.sizeLabel, record.size, record.label, record.sizeName) ??
   'N/A';
 
@@ -650,10 +653,12 @@ export const buildBrandRecommendationResult = ({
   customer,
   brandRows,
   limit = 12,
+  browse = false,
 }: RecommendationInput): BrandRecommendationResult => {
   const customerMeasurements = toNumericMeasurements(customer.measurements, customer.unit);
 
-  if (!Object.keys(customerMeasurements).length) {
+  const unmeasured = !Object.keys(customerMeasurements).length;
+  if (unmeasured && !browse) {
     return {
       recommendations: [],
       brands: [],
@@ -665,6 +670,7 @@ export const buildBrandRecommendationResult = ({
   const customerPrimaryKeys = normalizeStringArray(customer.primaryMeasurementKeys);
 
   type Candidate = RankedRecommendation & {
+    row: BrandSizeMeasurementRecord;
     brandKey: string;
     chartKey: string;
     fitLabel: string;
@@ -874,6 +880,7 @@ export const buildBrandRecommendationResult = ({
       ].filter((reason): reason is string => Boolean(reason));
 
       return {
+        row: entry,
         id: entry.id,
         brand,
         title,
@@ -916,6 +923,7 @@ export const buildBrandRecommendationResult = ({
     });
 
   const toRecommendation = ({
+    row: _row,
     brandKey: _brandKey,
     chartKey: _chartKey,
     fitLabel: _fitLabel,
@@ -979,6 +987,7 @@ export const buildBrandRecommendationResult = ({
         seenFitNames.set(nameKey, position);
         return {
           id: chart.chartKey,
+          rows: charts.get(chart.chartKey)!.map(item => item.row),
           label: duplicates > 1 ? `${chart.fitLabel} · Chart ${position}` : chart.fitLabel,
           productNames: chart.productNames,
           searchTags: chart.searchTags,
@@ -1008,7 +1017,7 @@ export const buildBrandRecommendationResult = ({
   return {
     brands: visible.map(result => result.brand),
     recommendations: visible.flatMap(result => result.summary ? [toRecommendation(result.summary)] : []),
-    status: brandResults.some(result => result.summary?.availability === 'recommended')
+    status: unmeasured ? 'missing-measurements' : brandResults.some(result => result.summary?.availability === 'recommended')
       ? 'ready'
       : hasComparableChart ? 'no-reliable-match' : 'no-comparable-key-measurements',
   };
