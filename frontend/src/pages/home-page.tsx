@@ -3,7 +3,8 @@ import { FiArrowLeft, FiArrowRight, FiChevronDown, FiSearch, FiX } from 'react-i
 import { PiRuler } from 'react-icons/pi';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { CategoryTile, DepartmentPicker, Garment, LoadState } from '@/components/finder-ui';
+import { CategoryBrowser } from '@/components/category-browser';
+import { DepartmentPicker, Garment, LoadState } from '@/components/finder-ui';
 import { SizeDetails } from '@/components/size-details';
 import { useAuth } from '@/context/auth-context';
 import { CLOTHING_OPTIONS_BY_GENDER, isCustomClothingChoice, normalizeClothingChoice, normalizeGender } from '@/lib/measurement';
@@ -98,7 +99,12 @@ export function HomePage() {
       const matches = filterBrands(brands, category.template.label, search);
       const labelMatch = category.template.label.toLowerCase().includes(search.trim().toLowerCase());
       if (searching && !matches.length && !labelMatch) return [];
-      return [{ ...item, saved, count: matches.length }];
+      const next = new URLSearchParams(params);
+      next.set('choice', item.choice);
+      return [{
+        choice: item.choice, saved, to: `/app/home?${next}`,
+        subtitle: searching ? `${matches.length} matching brand${matches.length === 1 ? '' : 's'}` : undefined,
+      }];
     });
 
     return <main className="fit-width fit-home">
@@ -111,7 +117,7 @@ export function HomePage() {
       </section>
       <section aria-labelledby="categories-heading">
         <div className="fit-row fit-browse">
-          <h2 className="fit-title" id="categories-heading">{searching ? 'Search results' : 'Browse by category'}</h2>
+          <h2 className="fit-title" id="categories-heading">{searching ? 'Search results' : <>Browse by <em>category</em></>}</h2>
           {!storedGender && !loading ?
             <DepartmentPicker gender={gender} onChange={department => setParams({ department, q: search })} /> :
             hasSaved && !searching ? <div role="group" aria-label="Categories" className="fit-toggle">
@@ -120,14 +126,7 @@ export function HomePage() {
             </div> : null}
         </div>
         {loading || error ? <LoadState error={error} /> : visible.length ?
-          <div className="fit-categories">
-            {visible.map(item => {
-              const next = new URLSearchParams(params);
-              next.set('choice', item.choice);
-              return <CategoryTile key={item.choice} choice={item.choice} gender={gender} to={`/app/home?${next}`}
-                saved={item.saved} subtitle={searching ? `${item.count} matching brand${item.count === 1 ? '' : 's'}` : undefined} />;
-            })}
-          </div> :
+          <CategoryBrowser key={gender} gender={gender} items={visible} action="View brands" /> :
           <div className="fit-empty" role="status">
             <p>{searching ? 'No matches. Try a different brand or product.' : 'No saved categories yet.'}</p>
             <button className="fit-text" onClick={() => { updateSearch(''); setSavedOnly(false); }}>Show all categories</button>
