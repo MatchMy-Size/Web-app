@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { FiArrowLeft } from 'react-icons/fi';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { CategoryTile, DepartmentPicker, LoadState } from '@/components/finder-ui';
+import { CategoryBrowser } from '@/components/category-browser';
+import { DepartmentPicker, LoadState } from '@/components/finder-ui';
 import { MeasurementEditor } from '@/components/measurement-editor';
 import { useAuth } from '@/context/auth-context';
 import { CLOTHING_OPTIONS_BY_GENDER, isCustomClothingChoice, normalizeClothingChoice, normalizeGender, type CustomerGender } from '@/lib/measurement';
@@ -45,11 +46,13 @@ export function AddPreferencePage() {
           <h1 className="fit-title">Choose a category</h1>
           {!storedGender && <DepartmentPicker gender={gender} onChange={setDepartment} />}
         </div>
-        <div className="fit-categories">
-          {options.map(option => !isCustomClothingChoice(option.key) && <CategoryTile key={option.key}
-            choice={option.key} gender={gender} saved={measurementProfiles.some(p => p.preferredClothing === option.key)}
-            to={`/app/add-preference?choice=${option.key}&department=${gender}`} />)}
-        </div>
+        <CategoryBrowser key={gender} gender={gender} action="Add measurements" items={
+          options.flatMap(option => isCustomClothingChoice(option.key) ? [] : [{
+            choice: option.key,
+            saved: measurementProfiles.some(p => p.preferredClothing === option.key),
+            to: `/app/add-preference?choice=${option.key}&department=${gender}`,
+          }])
+        } />
       </>}
   </main>;
 }

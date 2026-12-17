@@ -15,6 +15,20 @@ const { categoryProfile, chartFields, finderBrands, filterBrands } =
   await server.ssrLoadModule('/src/lib/size-finder.ts');
 const { extractMeasurementProfiles, prefillMeasurements } = await server.ssrLoadModule('/src/lib/recommendation-view.ts');
 
+test('each customer category has a 3D model and matching fallback for its department', async () => {
+  const { garmentModel } = await server.ssrLoadModule('/src/lib/garment-models.ts');
+  const { CLOTHING_OPTIONS_BY_GENDER, isCustomClothingChoice } = await server.ssrLoadModule('/src/lib/measurement.ts');
+  for (const gender of ['women', 'men']) {
+    for (const { key } of CLOTHING_OPTIONS_BY_GENDER[gender]) {
+      if (isCustomClothingChoice(key)) continue;
+      const { url, poster } = garmentModel(key, gender);
+      const name = ['innerwear', 'swimwear'].includes(key) ? `${key}-${gender}` : key;
+      assert.ok(url?.endsWith(`/${name}.glb`), `Missing model for ${name}`);
+      assert.ok(poster?.endsWith(`/${name}.webp`), `Missing poster for ${name}`);
+    }
+  }
+});
+
 const customer = {
   gender: 'women', preferredClothing: 'dress', unit: 'cm',
   measurements: { bust: 90 }, primaryMeasurementKeys: ['bust'],

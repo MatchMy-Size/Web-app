@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { FiArrowRight, FiCheck } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
 
 import { useAuth } from '@/context/auth-context';
 import { useProfileSubject } from '@/context/profile-subject-context';
-import { GARMENT_CATEGORIES, type CustomerGender, type StandardClothingChoice } from '@/lib/measurement';
+import type { CustomerGender, StandardClothingChoice } from '@/lib/measurement';
 import type { MeasurementUnit } from '@/lib/measurement-units';
 
 const garments: Record<StandardClothingChoice, number> = {
@@ -15,18 +13,6 @@ export function Garment({ choice, gender }: { choice: StandardClothingChoice; ge
   const index = gender === 'men' && choice === 'innerwear' ? 10 : gender === 'men' && choice === 'swimwear' ? 11 : garments[choice];
   return <span className="fit-garment" aria-hidden="true"
     style={{ backgroundPosition: `${index % 4 * 100 / 3}% ${Math.floor(index / 4) * 50}%` }} />;
-}
-
-export function CategoryTile({ choice, gender, to, saved, subtitle }: {
-  choice: StandardClothingChoice; gender: CustomerGender; to: string; saved?: boolean; subtitle?: string;
-}) {
-  return <Link className="fit-tile" to={to}>
-    <span className="fit-art">
-      <Garment choice={choice} gender={gender} />
-      {saved && <span className="fit-saved"><FiCheck /> Saved</span>}
-    </span>
-    <span className="fit-tile-label"><span>{GARMENT_CATEGORIES[choice]}{subtitle && <small>{subtitle}</small>}</span><FiArrowRight /></span>
-  </Link>;
 }
 
 export function useDisplayUnit() {
