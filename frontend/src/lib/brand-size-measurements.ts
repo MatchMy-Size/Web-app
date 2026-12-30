@@ -1,5 +1,10 @@
 import { apiRequest } from '@/lib/api-client';
 
+export type ProductDetails = {
+  imageUrl?: string | null;
+  productUrl?: string | null;
+};
+
 export type BrandSizeMeasurementRecord = {
   id: string;
   brandName?: string;
@@ -12,6 +17,7 @@ export type BrandSizeMeasurementRecord = {
   name?: string;
   productName?: string;
   productNames?: string[];
+  productDetails?: Record<string, ProductDetails>;
   searchTags?: string[];
   clothingType?: string | null;
   garmentName?: string | null;

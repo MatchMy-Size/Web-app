@@ -28,7 +28,7 @@ public class CatalogService {
 
     public record PublicBrand(String key, String name, String logoUrl) {}
 
-    private record SellerProfile(String sourceAccountId, Map<String, Object> profileData) {}
+    private record SellerProfile(long id, String sourceAccountId, Map<String, Object> profileData) {}
 
     private final JdbcClient jdbc;
     private final JsonMaps jsonMaps;
@@ -58,21 +58,23 @@ public class CatalogService {
 
         var sellers = new LinkedHashMap<String, Map<String, Object>>();
         jdbc.sql("""
-                select distinct seller.source_account_id,
+                select distinct seller.id,
+                       coalesce(seller.source_account_id, seller.auth_user_id::text) as source_account_id,
                        seller.profile_data::text as profile_json
                   from published_size_measurements catalog
                   join app_users seller on seller.id = catalog.seller_app_user_id
                  where seller.role = 'seller'
-                 order by seller.source_account_id
+                 order by source_account_id
                 """)
             .query((rs, rowNum) -> new SellerProfile(
+                rs.getLong("id"),
                 rs.getString("source_account_id"),
                 jsonMaps.read(rs.getString("profile_json"))
             ))
             .list()
             .forEach(seller -> sellers.put(
                 seller.sourceAccountId(),
-                publicSeller(seller.sourceAccountId(), seller.profileData())
+                publicSeller(seller)
             ));
 
         return new CatalogBootstrap(brandRows, sellers);
@@ -140,7 +142,8 @@ public class CatalogService {
             .list();
     }
 
-    private Map<String, Object> publicSeller(String id, Map<String, Object> profile) {
+    private Map<String, Object> publicSeller(SellerProfile seller) {
+        var profile = seller.profileData();
         var displayName = firstText(profile, "displayName");
         if (displayName == null) {
             displayName = String.join(" ",
@@ -159,7 +162,8 @@ public class CatalogService {
         if (businessName == null) businessName = displayName;
 
         var result = new LinkedHashMap<String, Object>();
-        result.put("uid", id);
+        result.put("uid", seller.sourceAccountId());
+        result.put("publicBrandKey", "seller-" + seller.id());
         result.put("businessName", businessName);
         result.put("displayName", displayName);
         result.put("logoKey", firstText(profile, "logoKey"));

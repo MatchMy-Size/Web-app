@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { FiArrowLeft, FiArrowRight, FiChevronDown, FiSearch, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowRight, FiSearch, FiX } from 'react-icons/fi';
 import { PiRuler } from 'react-icons/pi';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { BrandCard } from '@/components/brand-card';
 import { CategoryTile, DepartmentPicker, Garment, LoadState } from '@/components/finder-ui';
-import { SizeDetails } from '@/components/size-details';
 import { useAuth } from '@/context/auth-context';
 import { CLOTHING_OPTIONS_BY_GENDER, isCustomClothingChoice, normalizeClothingChoice, normalizeGender } from '@/lib/measurement';
-import { categoryProfile, chartFields, filterBrands, finderBrands, type FinderBrand, type FinderCategory } from '@/lib/size-finder';
+import { categoryProfile, filterBrands, finderBrands, type FinderBrand } from '@/lib/size-finder';
 import { useRecommendationData } from '@/lib/use-recommendation-data';
 
 function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -19,45 +19,11 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
   </div>;
 }
 
-function BrandCard({ brand, category }: { brand: FinderBrand; category: FinderCategory }) {
-  const [selected, setSelected] = useState('');
-  const [open, setOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const multiple = brand.fits.length > 1;
-  const fit = multiple ? brand.fits.find(f => f.id === selected) : brand.fits[0];
-  const size = fit?.recommendation?.recommendedSize;
-  const fields = fit ? chartFields(fit.rows, category.template) : [];
-  const missing = fields.filter(field => field.isPrimary && !category.measurements[field.key]);
-
-  return <article className="fit-brand">
-    <div className="fit-identity">
-      <div className="fit-brand-image">{brand.imageUrl && !failed ?
-        <img src={brand.imageUrl} alt="" onError={() => setFailed(true)} /> : brand.brand.slice(0, 1)}</div>
-      <h2>{brand.brand}</h2>
-    </div>
-    {multiple ?
-      <div className="fit-select">
-        <select aria-label={`Choose a product from ${brand.brand}`} value={fit?.id ?? ''}
-          onChange={event => setSelected(event.target.value)}>
-          <option value="">Choose a product</option>
-          {brand.fits.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-        <FiChevronDown />
-      </div> : <p className="fit-product">{fit?.label}</p>}
-    {!fit && <p className="fit-prompt">Select a product to check its size chart.</p>}
-    {fit && <div className="fit-result" aria-live="polite">
-      {size ? <>
-        <div><span>Recommended size</span><strong>{size}</strong></div>
-        <button className="fit-text" onClick={() => setOpen(true)}>Why this size?</button>
-      </> : missing.length ?
-        <button className="fit-button" onClick={() => setOpen(true)}>
-          {missing.length > 1 ? 'Add measurements' : `Add ${missing[0].label.toLowerCase()}`} <FiArrowRight />
-        </button> :
-        <><span>No reliable match</span><button className="fit-text" onClick={() => setOpen(true)}>View chart</button></>}
-    </div>}
-    {fit && open && <SizeDetails key={fit.id} brand={brand} category={category} fit={fit}
-      fields={fields} onClose={() => setOpen(false)} />}
-  </article>;
+function FinderBrandCard({ brand, search }: { brand: FinderBrand; search: URLSearchParams }) {
+  const galleryParams = new URLSearchParams(search);
+  galleryParams.set('brand', brand.id);
+  return <BrandCard name={brand.brand} imageUrl={brand.imageUrl}
+    to={{ pathname: '/app/home/brand', search: galleryParams.toString() }} />;
 }
 
 export function HomePage() {
@@ -91,6 +57,14 @@ export function HomePage() {
   const back = new URLSearchParams(params);
   back.delete('choice');
   if (!current) {
+    const matchingBrands = new Map<string, FinderBrand>();
+    if (searching) {
+      for (const { brands } of categories) {
+        for (const brand of filterBrands(brands, '', search)) {
+          if (!matchingBrands.has(brand.id)) matchingBrands.set(brand.id, brand);
+        }
+      }
+    }
     const visible = categories.flatMap(item => {
       const { category, brands } = item;
       const saved = Object.keys(category.stored).length > 0;
@@ -109,9 +83,15 @@ export function HomePage() {
           {box}
         </div>
       </section>
+      {!loading && !error && matchingBrands.size > 0 && <section aria-labelledby="brand-search-heading" className="fit-brand-search">
+        <h2 className="fit-title" id="brand-search-heading">Matching brands</h2>
+        <div className="fit-brands">
+          {[...matchingBrands.values()].map(brand => <FinderBrandCard key={brand.id} brand={brand} search={back} />)}
+        </div>
+      </section>}
       <section aria-labelledby="categories-heading">
         <div className="fit-row fit-browse">
-          <h2 className="fit-title" id="categories-heading">{searching ? 'Search results' : 'Browse by category'}</h2>
+          <h2 className="fit-title" id="categories-heading">{searching ? 'Matching categories' : 'Browse by category'}</h2>
           {!storedGender && !loading ?
             <DepartmentPicker gender={gender} onChange={department => setParams({ department, q: search })} /> :
             hasSaved && !searching ? <div role="group" aria-label="Categories" className="fit-toggle">
@@ -159,7 +139,7 @@ export function HomePage() {
         </Link>
       </div>
       {matches.length ? <div className="fit-brands">
-        {matches.map(brand => <BrandCard key={`${current.choice}-${brand.id}`} brand={brand} category={category} />)}
+        {matches.map(brand => <FinderBrandCard key={`${current.choice}-${brand.id}`} brand={brand} search={params} />)}
       </div> :
         <div className="fit-empty" role="status">
           {brands.length ? <>

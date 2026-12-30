@@ -149,20 +149,18 @@
 .fit-section-head h2 span { font-size: 16px; font-weight: 400; color: var(--fit-muted); }
 .fit-brands, .fit-library, .fit-account-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
 .fit-brand, .fit-panel { display: flex; flex-direction: column; border-radius: 18px; background: white; border: 1px solid var(--fit-line); padding: 24px; }
+.fit-brand { flex-direction: row; padding: 18px; }
+.customer .fit-brand:hover { background: #f6f9f6; border-color: #9aafa3; }
 .fit-brand-image {
   width: 66px; height: 66px; flex: none; border-radius: 13px; overflow: hidden; border: 1px solid var(--fit-line);
   display: grid; place-items: center; font: 600 36px/1 var(--fit-serif); color: var(--fit-green);
 }
 .fit-brand-image img { width: 100%; height: 100%; object-fit: contain; }
 .fit-product { font-size: 15px; color: var(--fit-muted); margin: 14px 0 22px; }
-.fit-prompt { font-size: 14px; margin: 0 0 15px; color: var(--fit-muted); }
-.fit-select { position: relative; margin: 16px 0; }
-.fit-select select, .fit-panel :is(input,select), .fit-feedback :is(textarea,select) {
+.fit-panel :is(input,select), .fit-feedback :is(textarea,select) {
   appearance: auto; background: white; font-size: 15px; font-weight: 400; width: 100%;
   min-height: 46px; padding: 10px 12px; border: 1px solid #cfd6cf; border-radius: 10px;
 }
-.fit-select select { appearance: none; cursor: pointer; padding-right: 36px; text-overflow: ellipsis; }
-.fit-select svg { position: absolute; right: 14px; top: 16px; pointer-events: none; }
 .fit-result {
   display: flex; align-items: center; gap: 10px; justify-content: space-between;
   margin-top: auto; padding: 16px 0 0; border-top: 1px solid var(--fit-line);
@@ -171,6 +169,42 @@
 .fit-result span { color: var(--fit-muted); font-size: 13px; }
 .fit-result strong { display: block; color: var(--fit-green); font-size: 30px; letter-spacing: -.045em; }
 .fit-result .fit-text { flex: none; }
+
+.fit-gallery-header { margin: 0 0 24px; padding-bottom: 24px; border-bottom: 1px solid var(--fit-line); }
+.fit-gallery-header .fit-title { margin-top: 4px; }
+.fit-gallery-header .fit-toggle { width: fit-content; margin-top: 16px; }
+.fit-gallery-category + .fit-gallery-category { margin-top: 28px; }
+.fit-gallery-category-title { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+.fit-brand-search { margin-bottom: 36px; }
+.fit-brand-search .fit-title { margin-bottom: 16px; }
+.fit-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 224px)); gap: 14px; }
+.fit-gallery-product {
+  min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px; background: white; border: 1px solid var(--fit-line);
+}
+.fit-gallery-image {
+  display: grid; place-items: center; aspect-ratio: 1; background: var(--fit-card); overflow: hidden;
+}
+.fit-gallery-image img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.fit-gallery-image .fit-garment { width: 76px; height: 76px; max-width: 65%; }
+.fit-gallery-body { padding: 12px; display: flex; flex: 1; flex-direction: column; }
+.fit-gallery-body :is(h2,h3) { font-size: 15px; line-height: 1.35; font-weight: 600; margin-bottom: 8px; }
+.fit-gallery-body .fit-result { flex-wrap: wrap; gap: 2px 8px; padding-top: 8px; }
+.fit-gallery-body .fit-result strong { font-size: 24px; }
+.fit-gallery-store { align-self: flex-start; }
+@media (max-width: 560px) {
+  .fit-gallery-header { margin-bottom: 16px; padding-bottom: 16px; }
+  .fit-gallery-header .fit-toggle button { min-height: 44px; }
+  .fit-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fit-gallery-body { padding: 10px; }
+  .fit-gallery-body :is(h2,h3) { min-block-size: 2.7em; }
+  .fit-gallery-body .fit-result { display: grid; justify-content: stretch; margin-top: 0; }
+  .fit-gallery-body .fit-result .fit-text, .fit-gallery-store {
+    justify-self: start; min-height: 44px; text-align: left; font-size: 13px;
+  }
+  .fit-gallery-body .fit-result .fit-button { min-height: 44px; padding: 8px; font-size: 13px; }
+  .fit-gallery-store { margin-top: auto; }
+}
 
 /* Chart and measurement guide */
 .fit-dialog {
@@ -328,14 +362,15 @@
   .fit-tile-label { font-size: 14px; line-height: 1.35; margin: 9px 1px 0; }
   .fit-tile-label svg { font-size: 15px; }
   .fit-saved { font-size: 10px; padding: 3px 7px; left: 7px; top: 7px; }
-  .fit-brands { grid-template-columns: minmax(0,1fr); gap: 14px; }
-  .fit-brand { padding: 18px; }
+  .fit-brands { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .fit-brand { padding: 12px; }
+  .fit-brand .fit-brand-image { width: 52px; height: 52px; font-size: 28px; }
   .fit-category-head { padding-bottom: 20px; }
   .fit-back { margin: -8px 0 14px; }
   .fit-section-head { margin: 12px 0; gap: 8px; }
   .fit-identity { gap: 12px; }
   .fit-identity h2, .fit-section-head h2 { font-size: 18px; }
-  .fit-select select, .fit-feedback :is(select,textarea), .fit-account :is(input,select) { font-size: 16px; }
+  .fit-feedback :is(select,textarea), .fit-account :is(input,select) { font-size: 16px; }
   .fit-dialog { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
   .fit-dialog-content { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
   .fit-summary { padding: 16px; gap: 14px; }

@@ -22,6 +22,7 @@ import com.matchmysize.seller.infrastructure.SellerRepository.PersistedSize;
 import com.matchmysize.shared.api.ApiException;
 import com.matchmysize.shared.config.JsonMaps;
 import com.matchmysize.shared.measurement.MeasurementUnits;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ public class SellerService {
 
     public record DashboardResponse(SellerProfile profile, long categoryCount, long sizeCount) {}
     public record SizeInput(String catalogId, String sizeLabel, String sizeSystem, BigDecimal sizeKey, Map<String, Object> measurements) {}
+    public record ProductDetails(@Size(max = 1000) String imageUrl, @Size(max = 1000) String productUrl) {}
     public record SaveChartCommand(
         String department,
         String mainCategory,
@@ -57,7 +59,8 @@ public class SellerService {
         String unit,
         String measurementBasis,
         List<SizeInput> sizes,
-        Map<String, String> customMeasurements
+        Map<String, String> customMeasurements,
+        Map<String, ProductDetails> productDetails
     ) {}
     public record SizeResponse(
         String catalogId,
@@ -82,7 +85,8 @@ public class SellerService {
         List<String> primaryMeasurementKeys,
         List<SizeResponse> sizes,
         ChartCategory customCategory,
-        Map<String, String> customMeasurements
+        Map<String, String> customMeasurements,
+        Map<String, ProductDetails> productDetails
     ) {}
 
     private static final Set<String> DEPARTMENTS = Set.of("MEN", "WOMEN", "CHILDREN", "UNISEX");
@@ -187,6 +191,7 @@ public class SellerService {
         }
         var updating = existingChart != null;
         var productNames = normalizeProductNames(command, existingChart);
+        var productDetails = normalizeProductDetails(command.productDetails(), productNames, existingChart);
         var subcategory = command.productNames() == null ? optionalText(command.subcategory())
             : existingChart == null ? null : existingChart.subcategory();
         var primaryKey = requiredText(command.primaryMeasurementKey(), "Select the primary measurement.");
@@ -230,6 +235,7 @@ public class SellerService {
             raw.put("brandName", brandName);
             raw.put("productName", productNames.getFirst());
             raw.put("productNames", productNames);
+            if (!productDetails.isEmpty()) raw.put("productDetails", productDetails);
             raw.put("searchTags", searchTags);
             raw.put("businessName", brandName);
             raw.put("clothingType", mainCategory);
@@ -304,6 +310,42 @@ public class SellerService {
             unique.putIfAbsent(normalizeLabelKey(name), name);
         }
         return List.copyOf(unique.values());
+    }
+
+    private Map<String, Map<String, String>> normalizeProductDetails(
+        Map<String, ProductDetails> supplied,
+        List<String> productNames,
+        ChartMetadata existingChart
+    ) {
+        var details = supplied != null ? supplied
+            : existingChart == null ? Map.<String, ProductDetails>of()
+            : readProductDetails(existingChart.rawData().get("productDetails"));
+        var byName = new LinkedHashMap<String, ProductDetails>();
+        details.forEach((name, value) -> byName.putIfAbsent(normalizeLabelKey(name), value));
+        var normalized = new LinkedHashMap<String, Map<String, String>>();
+        for (var name : productNames) {
+            var detail = byName.get(normalizeLabelKey(name));
+            if (detail == null) continue;
+            var links = new LinkedHashMap<String, String>();
+            var imageUrl = normalizePublicUrl(detail.imageUrl(), "Photo URL for " + name);
+            var productUrl = normalizePublicUrl(detail.productUrl(), "Store URL for " + name);
+            if (imageUrl != null) links.put("imageUrl", imageUrl);
+            if (productUrl != null) links.put("productUrl", productUrl);
+            if (!links.isEmpty()) normalized.put(name, links);
+        }
+        return normalized;
+    }
+
+    private Map<String, ProductDetails> readProductDetails(Object stored) {
+        var details = new LinkedHashMap<String, ProductDetails>();
+        if (stored instanceof Map<?, ?> byName) {
+            byName.forEach((name, value) -> {
+                if (name instanceof String productName && value instanceof Map<?, ?> links) {
+                    details.put(productName, new ProductDetails(text(links.get("imageUrl")), text(links.get("productUrl"))));
+                }
+            });
+        }
+        return details;
     }
 
     private Map<String, Object> normalizeMeasurements(
@@ -403,7 +445,8 @@ public class SellerService {
                 sellerMeasurements(row.rawData())
             )).toList(),
             first.customCategory(),
-            measurementLabels(firstRaw, first.customCategory() == null ? "customMeasurementLabels" : "measurementDisplayNames")
+            measurementLabels(firstRaw, first.customCategory() == null ? "customMeasurementLabels" : "measurementDisplayNames"),
+            readProductDetails(firstRaw.get("productDetails"))
         );
     }
 

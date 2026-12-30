@@ -8,6 +8,7 @@ import { StartupSplash } from '@/components/startup-splash';
 import { AddPreferencePage } from '@/pages/add-preference-page';
 import { AdminAccountsPage, AdminLoginPage, AdminShell } from '@/pages/admin-pages';
 import { ChangePasswordPage, ForgotPasswordPage } from '@/pages/change-password-page';
+import { BrandGalleryPage } from '@/pages/brand-gallery-page';
 import { HomePage } from '@/pages/home-page';
 import { LoginPage } from '@/pages/login-page';
 import { MeasurementsPage } from '@/pages/measurements-page';
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="/app" element={<AppShell />}>
             <Route index element={<Navigate to="home" replace />} />
             <Route path="home" element={<HomePage />} />
+            <Route path="home/brand" element={<BrandGalleryPage />} />
             <Route path="explore" element={<HomePage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="profile/details" element={<ProfileDetailsPage />} />

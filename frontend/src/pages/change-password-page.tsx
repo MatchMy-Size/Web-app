@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '@/context/auth-context';
-import { getOtpSession, setOtpSession, type OtpSession } from '@/lib/auth-flow';
+import { customerDestination, getOtpSession, setOtpSession, type OtpSession } from '@/lib/auth-flow';
 import { attachPasswordToVerifiedPhone, resetPasswordWithVerifiedPhone } from '@/lib/auth-api';
 import { requestOtpViaTextLk, requestPasswordResetOtp, verifyOtpSession } from '@/lib/otp-client';
 import {
@@ -574,6 +574,7 @@ export function ForgotPasswordPage({ portal = 'customer' }: { portal?: 'customer
 
 function PasswordFlow({ mode, portal = 'customer' }: { mode: PasswordFlowMode; portal?: 'customer' | 'seller' }) {
   const navigate = useNavigate();
+  const from = customerDestination(useLocation().state);
   const [searchParams] = useSearchParams();
   const { user }  = useAuth();
   const { profile } = useRecommendationData(mode === 'change' ? user?.uid : null, { subject: 'self' });
@@ -647,7 +648,9 @@ function PasswordFlow({ mode, portal = 'customer' }: { mode: PasswordFlowMode; p
       setOtpSession(null);
       navigate(isPasswordReset ? resetReturnPath : '/app/settings', {
         replace: true,
-        state: isPasswordReset ? { passwordReset: true } : undefined,
+        state: isPasswordReset
+          ? { passwordReset: true, ...(sellerReset ? {} : { from }) }
+          : undefined,
       });
     } catch (e) { showError(e instanceof Error ? e.message : 'Unable to change password.'); }
     finally { setLoading(false); }
@@ -666,7 +669,9 @@ function PasswordFlow({ mode, portal = 'customer' }: { mode: PasswordFlowMode; p
       <div className="cp-topbar">
         <button
           className="cp-back-btn"
-          onClick={() => navigate(isPasswordReset ? resetReturnPath : '/app/settings')}
+          onClick={() => navigate(isPasswordReset ? resetReturnPath : '/app/settings', {
+            state: isPasswordReset && !sellerReset ? { from } : undefined,
+          })}
         >
           {sellerReset ? 'Back to seller sign in' : isPasswordReset ? 'Back to sign in' : 'Back to settings'}
         </button>

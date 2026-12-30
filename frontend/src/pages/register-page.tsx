@@ -7,7 +7,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { IconType } from 'react-icons';
 import { GiShorts } from 'react-icons/gi';
 import { PiCoatHanger, PiDress, PiPants, PiShirtFolded, PiTShirt } from 'react-icons/pi';
@@ -39,6 +39,7 @@ import {
   normalizePhoneForAuth,
 } from '@/lib/phone-auth';
 import {
+  customerDestination,
   setOtpSession,
   setPendingRegistration,
   type PendingRegistration,
@@ -1122,6 +1123,7 @@ function PhaseContainer({ phaseKey, dir, className, children }: {
 ───────────────────────────────────────────── */
 export function RegisterPage() {
   const navigate = useNavigate();
+  const from = customerDestination(useLocation().state);
 
   const [phase,       setPhase]       = useState<Phase>('gender');
   const [dir,         setDir]         = useState<'fwd' | 'back'>('fwd');
@@ -1192,7 +1194,7 @@ export function RegisterPage() {
       setPendingRegistration(registration);
       const session = await requestOtpViaTextLk(registration.phoneNumber, 'signup');
       setOtpSession(session);
-      navigate('/auth/otp');
+      navigate('/auth/otp', { state: { from } });
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       showError(
@@ -1293,7 +1295,7 @@ export function RegisterPage() {
         <div className="rp-sidebar-footer">
           <p>
             Already have an account?{' '}
-            <Link to="/auth/login">Sign in</Link>
+            <Link to="/auth/login" state={{ from }}>Sign in</Link>
           </p>
         </div>
       </aside>
