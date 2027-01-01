@@ -110,7 +110,9 @@
 .seller-product-names { min-width:0; border:1px solid #e4e5df; border-radius:12px; margin:0; padding:12px; }
 .seller-product-names legend { font-size:10px; font-weight:700; padding:0 5px; }
 .seller-product-names p { margin:0 0 10px; color:#676c65; font-size:11px; }
+.seller-product-entry { margin-bottom:12px; }
 .seller-product-row { display:flex; gap:8px; margin-bottom:8px; }
+.seller-product-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:8px; }
 .seller-product-row input { min-width:0; }
 .seller-product-row button { flex:0 0 44px; }
 .seller-chart-names { overflow-wrap:anywhere; }

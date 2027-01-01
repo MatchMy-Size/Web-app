@@ -1249,6 +1249,7 @@
 
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import appStoreIcon from '@/assets/images/appstore.png';
 import cameraIcon from '@/assets/images/camera.png';
@@ -1264,6 +1265,7 @@ import searchIcon from '@/assets/images/search.png';
 import starIcon from '@/assets/images/star.png';
 import tshirtIcon from '@/assets/images/t-shirt.png';
 import { AppLogo } from '@/components/app-logo';
+import { BrandCard } from '@/components/brand-card';
 import { BRAND_LOGOS, getBrandLogo } from '@/lib/brand-logos';
 import { fetchPublicBrands, LOCAL_LANDING_BRANDS, type LandingBrand } from '@/lib/public-brands';
 import { getPublicSiteFeedback, type PublicSiteFeedback } from '@/lib/site-feedback';
@@ -1289,7 +1291,8 @@ const CSS = `
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   html { scroll-behavior: smooth; }
-  .lp-body { font-family: var(--fs); background: var(--paper); color: var(--ink); line-height: 1.6; overflow-x: hidden; }
+  .lp-body { --lp-anchor-offset: 82px; font-family: var(--fs); background: var(--paper); color: var(--ink); line-height: 1.6; overflow-x: hidden; }
+  .lp-body section[id] { scroll-margin-top: var(--lp-anchor-offset); }
 
   /* Nav */
   .lp-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 200; display: flex; align-items: center; justify-content: space-between; padding: 0 56px; height: 66px; background: rgba(250,250,248,0.88); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(0,0,0,0.06); animation: lp-slideDown 0.6s var(--ease) both; }
@@ -1301,6 +1304,7 @@ const CSS = `
   .lp-nav-links { display: flex; align-items: center; gap: 36px; list-style: none; }
   .lp-nav-links a { font-size: 13.5px; font-weight: 500; color: var(--ash); text-decoration: none; transition: color 0.2s; }
   .lp-nav-links a:hover { color: var(--ink); }
+  .lp-nav-brands { display: none; }
   .lp-nav-cta { display: flex; align-items: center; gap: 12px; }
   .lp-btn-ghost { font-family: var(--fs); font-size: 13.5px; font-weight: 500; color: var(--ink); background: none; border: none; cursor: pointer; padding: 8px 16px; border-radius: 8px; transition: background 0.2s; }
   .lp-btn-ghost:hover { background: var(--cloud); }
@@ -1724,9 +1728,22 @@ const CSS = `
 
   /* Brands */
   .lp-brands { background: var(--white); }
-  .lp-brands-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 48px; }
-  .lp-brand-pill { background: var(--paper); border: 1px solid var(--cloud); border-radius: 12px; padding: 14px 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--ash); transition: all 0.2s; cursor: default; }
-  .lp-brand-pill:hover { background: var(--white); border-color: var(--ink); color: var(--ink); transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.07); }
+  .lp-brands-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 195px), 1fr)); gap: 14px; margin-top: 48px; }
+  .lp-brand-pill {
+    display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere;
+    background: var(--paper); border: 1px solid var(--cloud); border-radius: 12px; padding: 12px;
+    color: var(--ink); transition: background-color 0.2s, border-color 0.2s;
+  }
+  .lp-brand-pill h2 { font: 600 15px/1.35 var(--fs); }
+  .lp-brand-pill .fit-brand-image { width: 42px; height: 42px; border-radius: 8px; border-color: var(--cloud); font: 600 24px/1 var(--fd); color: var(--ink); }
+  .lp-brand-pill:hover { background: var(--white); border-color: var(--sage-deep); }
+  .lp-brand-pill:focus-visible { outline: 3px solid #749884; outline-offset: 3px; }
+  @media (max-width: 480px) {
+    .lp-brands-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .lp-brand-pill { gap: 8px; padding: 8px; }
+    .lp-brand-pill h2 { font-size: 13px; }
+    .lp-brand-pill .fit-brand-image { width: 32px; height: 32px; }
+  }
 
   /* Seller partnership */
   .lp-partner { padding: 100px 56px; background: var(--paper); }
@@ -1914,7 +1931,16 @@ const CSS = `
     }
   }
 
+  @media (max-width: 900px) {
+    .lp-nav-links { display: none; }
+    .lp-nav-brands {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px;
+      color: var(--ink); font-size: 13px; font-weight: 600;
+    }
+  }
+
   @media (max-width: 700px) {
+    .lp-brands-grid { margin-top: 24px; }
     .fb-scene { height: 330px; }
     .fb-track, .fb-group { gap: 16px; }
     .fb-logo { width: 190px; height: 124px; }
@@ -2306,6 +2332,7 @@ function PhoneResult() {
    Main page
 ───────────────────────────────────────────── */
 export function LandingPage() {
+  const { hash } = useLocation();
   const [publicFeedback, setPublicFeedback] = useState<PublicSiteFeedback[]>([]);
   const [landingBrands, setLandingBrands] = useState<LandingBrand[]>(LOCAL_LANDING_BRANDS);
   const animatedBrands = useMemo(() => {
@@ -2325,6 +2352,10 @@ export function LandingPage() {
   const brandCount = landingBrands.length;
   const features = getFeatures(brandCount);
   const stats = getStats(brandCount);
+
+  useEffect(() => {
+    if (hash === '#brands') document.getElementById('brands')?.scrollIntoView({ behavior: 'instant' });
+  }, [hash]);
 
   useEffect(() => {
     let active = true;
@@ -2376,6 +2407,7 @@ export function LandingPage() {
           </div>
         </a>
         <ul className="lp-nav-links"><li><a href="#how">How it works</a></li><li><a href="#features">Features</a></li><li><a href="#app">Mobile app</a></li><li><a href="#brands">Brands</a></li>{publicFeedback.length > 0 && <li><a href="#reviews">Reviews</a></li>}</ul>
+        <a className="lp-nav-brands" href="#brands">Brands</a>
         <div className="lp-nav-cta"><button className="lp-btn-ghost" onClick={()=>window.location.href='/seller/login'}>For sellers</button><button className="lp-btn-ghost" onClick={()=>window.location.href='/auth/login'}>Sign in</button><button className="lp-btn-ink" onClick={()=>window.location.href='/auth/register'}>Get started →</button></div>
       </nav>
 
@@ -2465,7 +2497,12 @@ export function LandingPage() {
           <h2 className="lp-section-title lp-reveal lp-d1">Every brand, <em>one profile</em></h2>
           <p className="lp-section-sub lp-reveal lp-d2">Discover every active seller brand registered with MatchMySize.</p>
           <div className="lp-brands-grid">
-            {landingBrands.map(brand => <div key={brand.key} className="lp-brand-pill">{brand.name}</div>)}
+            {landingBrands.map(brand => {
+              const query = new URLSearchParams({ brandName: brand.name });
+              if (!brand.key.startsWith('local-')) query.set('publicBrand', brand.key);
+              return <BrandCard key={brand.key} name={brand.name} imageUrl={brand.src} className="lp-brand-pill"
+                to={{ pathname: '/app/home/brand', search: query.toString() }} />;
+            })}
           </div>
           <p className="lp-reveal" style={{marginTop:32,fontSize:13,color:'var(--ash)',textAlign:'center'}}>{brandCount} registered brands and growing.</p>
         </div>

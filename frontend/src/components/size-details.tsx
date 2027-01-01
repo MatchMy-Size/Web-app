@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FiArrowUpRight, FiEdit2, FiX } from 'react-icons/fi';
+import { FiArrowRight, FiArrowUpRight, FiEdit2, FiX } from 'react-icons/fi';
 
 import { UnitPicker, useDisplayUnit } from '@/components/finder-ui';
 import { MeasurementEditor } from '@/components/measurement-editor';
@@ -53,6 +53,28 @@ type DetailsProps = {
   fields: MeasurementField[];
   onClose: () => void;
 };
+
+export function SizeResult({ category, fit, fields, onOpen }: {
+  category: FinderCategory;
+  fit: BrandFitOption;
+  fields: MeasurementField[];
+  onOpen: () => void;
+}) {
+  const size = fit.recommendation?.recommendedSize;
+  const missing = fields.filter(field => field.isPrimary && !category.measurements[field.key]);
+  return <div className="fit-result">
+    {size ? <>
+      <div><span>Recommended size</span><strong>{size}</strong></div>
+      <button type="button" className="fit-text" onClick={onOpen}>Why this size?</button>
+    </> : missing.length ? (
+      <button type="button" className="fit-button" onClick={onOpen}>
+        {missing.length > 1 ? 'Add measurements' : `Add ${missing[0].label.toLowerCase()}`} <FiArrowRight />
+      </button>
+    ) : <>
+      <span>No reliable match</span><button type="button" className="fit-text" onClick={onOpen}>View chart</button>
+    </>}
+  </div>;
+}
 
 export function SizeDetails({ brand, category, fit, fields, onClose }: DetailsProps) {
   const dialog = useRef<HTMLDialogElement>(null);

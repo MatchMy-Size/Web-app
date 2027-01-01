@@ -1331,10 +1331,6 @@ body .wp-tab-bar {
     gap: 20px;
   }
 
-  body .lp-brands-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   body .lp-app-right {
     min-height: 520px;
   }
@@ -1517,23 +1513,27 @@ body .wp-tab-bar {
     height: 36px;
   }
 
-  body .lp-nav {
-    padding: 12px 16px;
-    height: auto;
-    flex-wrap: wrap;
-    gap: 12px;
+  body .lp-body {
+    --lp-anchor-offset: 126px;
   }
 
-  body .lp-nav-links {
-    display: none;
+  body .lp-nav {
+    padding: 10px 16px;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   body .lp-nav-cta {
     width: 100%;
+    gap: 8px;
   }
 
   body .lp-nav-cta > * {
     flex: 1;
+    min-height: 44px;
+    padding: 8px 6px;
+    white-space: nowrap;
   }
 
   body .lp-btn-ghost,
@@ -1545,7 +1545,7 @@ body .wp-tab-bar {
   }
 
   body .lp-hero {
-    padding: 116px 16px 36px;
+    padding: calc(var(--lp-anchor-offset) + 12px) 16px 36px;
     gap: 28px;
   }
 
@@ -1651,10 +1651,6 @@ body .wp-tab-bar {
 
   body .lp-feature-card {
     padding: 24px 20px;
-  }
-
-  body .lp-brands-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   body .lp-app-downloads {
@@ -1875,10 +1871,6 @@ body .wp-tab-bar {
 }
 
 @media (max-width: 480px) {
-  body .lp-brands-grid {
-    grid-template-columns: 1fr;
-  }
-
   body .lp-phones-wrap {
     transform: scale(0.64);
     height: 360px;

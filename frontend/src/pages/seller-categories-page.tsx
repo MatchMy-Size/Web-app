@@ -24,6 +24,7 @@ import {
 import '@/seller-portal.css';
 
 type Unit = 'cm' | 'in';
+type ProductRow = { id: string; name: string; imageUrl: string; productUrl: string };
 type FormRow = { catalogId?: string; sizeLabel: string; sizeSystem: string; measurements: Record<string, string> };
 
 const sizeSystems = ['UK', 'US', 'EU', 'AU', 'JP', 'CN', 'IT', 'FR', 'DE'];
@@ -142,8 +143,12 @@ function SizeChartModal({ chart, onClose, onSaved }: {
   const measurementDefaults = initialKeys.some(isFitMeasurement) ? initialKeys : defaults(initialDepartment, initialCategory);
   const [department, setDepartment] = useState<ProductDepartment>(initialDepartment);
   const [category, setCategory] = useState<StandardClothingChoice>(initialCategory);
-  const [productRows, setProductRows] = useState(() =>
-    (chart ? chartProductNames(chart) : ['']).map((name, index) => ({ id: `saved-${index}`, name })),
+  const [productRows, setProductRows] = useState<ProductRow[]>(() =>
+    (chart ? chartProductNames(chart) : ['']).map((name, index) => ({
+      id: `saved-${index}`, name,
+      imageUrl: chart?.productDetails?.[name]?.imageUrl ?? '',
+      productUrl: chart?.productDetails?.[name]?.productUrl ?? '',
+    })),
   );
   const [tags, setTags] = useState((chart?.searchTags ?? []).join(', '));
   const [standardKeys, setStandardKeys] = useState<MeasurementFieldKey[]>(measurementDefaults);
@@ -222,10 +227,15 @@ function SizeChartModal({ chart, onClose, onSaved }: {
   const updateRow = (index: number, changes: Partial<FormRow>) => setRows(current => current.map((row, rowIndex) => rowIndex === index ? { ...row, ...changes } : row));
   const updateMeasurement = (rowIndex: number, key: string, value: string) => setRows(current => current.map((row, index) => index === rowIndex ? { ...row, measurements: { ...row.measurements, [key]: value } } : row));
 
+  const updateProduct = (id: string, changes: Partial<Omit<ProductRow, 'id'>>) =>
+    setProductRows(current => current.map(row => row.id === id ? { ...row, ...changes } : row));
+
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError('');
     const productNames = productRows.map(row => row.name.trim());
     if (productNames.some(name => !name)) return setError('Enter a name for each product.');
+    const nameKeys = productNames.map(name => name.toLowerCase().replace(/\s+/g, ' '));
+    if (new Set(nameKeys).size !== nameKeys.length) return setError('Each product on this chart needs a unique name.');
     const searchTags = [...new Map(tags.split(',').map(tag => tag.trim()).filter(Boolean)
       .map(tag => [tag.toLowerCase(), tag])).values()];
     if (searchTags.length > 12 || searchTags.some(tag => tag.length > 60)) return setError('Use up to 12 search tags with at most 60 characters each.');
@@ -234,8 +244,11 @@ function SizeChartModal({ chart, onClose, onSaved }: {
       if (!row.sizeLabel.trim()) return setError('Every row needs a size value.');
       if (!(Number(row.measurements[primaryKey]) > 0)) return setError(`Size ${displaySize(row)} needs a ${labelFor(primaryKey)} measurement.`);
     }
+    const productDetails = Object.fromEntries(productRows.map(row => [row.name.trim(), {
+      imageUrl: row.imageUrl.trim(), productUrl: row.productUrl.trim(),
+    }]));
     const payload: SaveSellerSizeChart = {
-      department, mainCategory: category, productNames, searchTags,
+      department, mainCategory: category, productNames, productDetails, searchTags,
       measurementKeys: standardKeys, primaryMeasurementKey: primaryKey,
       unit, measurementBasis: basis, customMeasurements,
       sizes: rows.map((row, index) => ({ catalogId: row.catalogId, sizeLabel: row.sizeLabel.trim(), sizeSystem: row.sizeSystem.trim().toUpperCase(), sizeKey: index + 1, measurements: Object.fromEntries(Object.entries(row.measurements).filter(([, value]) => value !== '' && Number(value) > 0).map(([key, value]) => [key, Number(value)])) })),
@@ -262,35 +275,46 @@ function SizeChartModal({ chart, onClose, onSaved }: {
                 </select>
               </label>
               <fieldset className="seller-product-names seller-grid-wide">
-                <legend>Product names</legend>
+                <legend>Products</legend>
                 <p>All products listed here share this size chart.</p>
                 {productRows.map((row, index) => (
-                  <div key={row.id} className="seller-product-row">
-                    <input
-                      aria-label={`Product name ${index + 1}`}
-                      value={row.name}
-                      onChange={event => {
-                        const name = event.target.value;
-                        setProductRows(current => current.map(item => item.id === row.id ? { ...item, name } : item));
-                      }}
-                      placeholder={index === 0 ? 'e.g. Classic Oxford Shirt' : 'Another product name'}
-                      maxLength={160}
-                      autoFocus={row.id.startsWith('new-')}
-                      required
-                    />
-                    {productRows.length > 1 && (
-                      <button type="button" className="seller-secondary-button small" aria-label={`Remove product name ${index + 1}`}
-                        onClick={() => setProductRows(current => current.filter(item => item.id !== row.id))}>
-                        <FiTrash2 />
-                      </button>
-                    )}
+                  <div key={row.id} className="seller-product-entry">
+                    <div className="seller-product-row">
+                      <input
+                        aria-label={`Product name ${index + 1}`}
+                        value={row.name}
+                        onChange={event => updateProduct(row.id, { name: event.target.value })}
+                        placeholder={index === 0 ? 'e.g. Classic Oxford Shirt' : 'Another product name'}
+                        maxLength={160}
+                        autoFocus={row.id.startsWith('new-')}
+                        required
+                      />
+                      {productRows.length > 1 && (
+                        <button type="button" className="seller-secondary-button small" aria-label={`Remove product ${index + 1}`}
+                          onClick={() => setProductRows(current => current.filter(item => item.id !== row.id))}>
+                          <FiTrash2 />
+                        </button>
+                      )}
+                    </div>
+                    <div className="seller-product-links">
+                      <label>
+                        <span>Photo URL <small>Optional</small></span>
+                        <input type="url" value={row.imageUrl} maxLength={1000}
+                          onChange={event => updateProduct(row.id, { imageUrl: event.target.value })} />
+                      </label>
+                      <label>
+                        <span>Store URL <small>Optional</small></span>
+                        <input type="url" value={row.productUrl} maxLength={1000}
+                          onChange={event => updateProduct(row.id, { productUrl: event.target.value })} />
+                      </label>
+                    </div>
                   </div>
                 ))}
                 {productRows.length < maxProductNames && (
                   <button type="button" className="seller-secondary-button small" onClick={() => {
                     const id = `new-${crypto.randomUUID()}`;
-                    setProductRows(current => [...current, { id, name: '' }]);
-                  }}><FiPlus /> Add product name</button>
+                    setProductRows(current => [...current, { id, name: '', imageUrl: '', productUrl: '' }]);
+                  }}><FiPlus /> Add product</button>
                 )}
               </fieldset>
               <label><span>Search tags <small>Optional</small></span><input value={tags} onChange={event => setTags(event.target.value)} maxLength={731} placeholder="e.g. cotton, office, long sleeve" /><small>Separate tags with commas.</small></label>

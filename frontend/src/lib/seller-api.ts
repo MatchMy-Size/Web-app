@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api-client';
+import type { ProductDetails } from '@/lib/brand-size-measurements';
 
 export type SellerProfile = {
   businessName: string;
@@ -45,6 +46,7 @@ export type SellerSizeChart = {
   mainCategory: string;
   productName: string;
   productNames?: string[];
+  productDetails?: Record<string, ProductDetails>;
   searchTags: string[];
   unit: 'cm';
   measurementBasis: 'BODY' | 'GARMENT';
@@ -59,6 +61,7 @@ export type SaveSellerSizeChart = {
   department: SellerDepartment;
   mainCategory: string;
   productNames: string[];
+  productDetails?: Record<string, ProductDetails>;
   searchTags: string[];
   measurementKeys: string[];
   primaryMeasurementKey: string;

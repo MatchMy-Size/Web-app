@@ -55,3 +55,18 @@ export const clearOtpSession = () => write(OTP_KEY, null);
 export const getPendingRegistration = () => read<PendingRegistration>(REG_KEY);
 export const setPendingRegistration = (registration: PendingRegistration | null) => write(REG_KEY, registration);
 export const clearPendingRegistration = () => write(REG_KEY, null);
+
+export function customerDestination(state: unknown) {
+  const from = state && typeof state === 'object' && 'from' in state ? state.from : null;
+  if (typeof from !== 'string' || !from.startsWith('/app/')) return '/app/home';
+  try {
+    const origin = 'https://matchmysize.local';
+    const url = new URL(from, origin);
+    if (url.origin === origin && url.pathname.startsWith('/app/')) {
+      return url.pathname + url.search + url.hash;
+    }
+  } catch {
+    // Use the finder when navigation state is invalid.
+  }
+  return '/app/home';
+}

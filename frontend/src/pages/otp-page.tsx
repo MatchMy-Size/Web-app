@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { AppLogo } from '@/components/app-logo';
 import {
   clearOtpSession,
   clearPendingRegistration,
+  customerDestination,
   getOtpSession,
   getPendingRegistration,
   setOtpSession,
@@ -632,6 +633,7 @@ function CountdownRing({ seconds, total }: { seconds: number; total: number }) {
 ───────────────────────────────────────────── */
 export function OtpPage() {
   const navigate     = useNavigate();
+  const from = customerDestination(useLocation().state);
   const registration = useMemo(() => getPendingRegistration(), []);
   const [session,    setSessionState] = useState(getOtpSession());
   const [code,       setCode]         = useState('');
@@ -648,9 +650,9 @@ export function OtpPage() {
   /* Redirect if no pending registration */
   useEffect(() => {
     if (!registration || !session) {
-      navigate('/auth/register', { replace: true });
+      navigate('/auth/register', { replace: true, state: { from } });
     }
-  }, [navigate, registration, session]);
+  }, [from, navigate, registration, session]);
 
   /* Countdown timer */
   useEffect(() => {
@@ -719,7 +721,7 @@ export function OtpPage() {
       setSuccess(true);
       clearOtpSession();
       clearPendingRegistration();
-      setTimeout(() => navigate('/app/home', { replace: true }), 800);
+      setTimeout(() => navigate(from, { replace: true }), 800);
     } catch (err) {
       if (isPhoneAlreadyInUseError(err)) {
         showError('This phone number is already registered. Log in or use a different number.');
@@ -729,7 +731,7 @@ export function OtpPage() {
     } finally {
       setLoading(false);
     }
-  }, [code, expired, loading, navigate, registration, session, success]);
+  }, [code, expired, from, loading, navigate, registration, session, success]);
 
   useEffect(() => {
     if (code.length === 6 && !loading && !success && lastSubmittedCodeRef.current !== code) {
@@ -834,7 +836,7 @@ export function OtpPage() {
             <button
               type="button"
               className="otp-top-back"
-              onClick={() => navigate('/auth/register')}
+              onClick={() => navigate('/auth/register', { state: { from } })}
             >
               <Ico.Back /> Back
             </button>
@@ -949,13 +951,13 @@ export function OtpPage() {
           <div className="otp-secondary-actions">
             <button
               className="otp-back-link"
-              onClick={() => navigate('/auth/register')}>
+              onClick={() => navigate('/auth/register', { state: { from } })}>
               Change number
             </button>
             <span className="otp-secondary-dot" aria-hidden="true" />
             <button
               className="otp-back-link"
-              onClick={() => navigate('/auth/register')}>
+              onClick={() => navigate('/auth/register', { state: { from } })}>
               Back
             </button>
           </div>

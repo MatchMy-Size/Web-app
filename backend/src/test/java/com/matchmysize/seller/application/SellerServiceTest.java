@@ -64,7 +64,8 @@ class SellerServiceTest {
             "MEN", "tops", null, List.of(" Oxford shirt ", "Linen shirt", "OXFORD SHIRT"),
             List.of("Office", "office", " Linen "), List.of("neck"), "neck", null, "in", "BODY",
             List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("neck", "16.5", armhole, "10"))),
-            Map.of(armhole, "Armhole")
+            Map.of(armhole, "Armhole"),
+            Map.of("Oxford shirt", new SellerService.ProductDetails("https://testbrand.example/oxford.jpg", null))
         ));
 
         var captured = ArgumentCaptor.forClass(PersistedSize.class);
@@ -78,6 +79,9 @@ class SellerServiceTest {
         assertThat(result.customMeasurements()).containsEntry(armhole, "Armhole");
         assertThat(result.productName()).isEqualTo("Oxford shirt");
         assertThat(result.productNames()).containsExactly("Oxford shirt", "Linen shirt");
+        assertThat(result.productDetails()).containsExactlyEntriesOf(Map.of(
+            "Oxford shirt", new SellerService.ProductDetails("https://testbrand.example/oxford.jpg", null)
+        ));
         assertThat(result.searchTags()).containsExactly("Office", "Linen");
         assertThat(captured.getValue().rawData()).containsEntry("productName", "Oxford shirt")
             .containsEntry("productNames", List.of("Oxford shirt", "Linen shirt"))
@@ -110,7 +114,7 @@ class SellerServiceTest {
         var created = service.createCategory(seller, new SellerService.SaveChartCommand(
             "WOMEN", "dresses", "Midi dress", null, List.of(), List.of("bust"), "bust", "Legacy line", "cm", "BODY",
             List.of(new SellerService.SizeInput(null, " 10 ", " " + system.toLowerCase(java.util.Locale.ROOT) + " ", BigDecimal.ONE, Map.of("bust", 90))),
-            null
+            null, null
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -131,7 +135,7 @@ class SellerServiceTest {
             "WOMEN", "dresses", null, List.of("Midi dress", "Weekend dress"),
             List.of(), List.of("bust"), "bust", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, savedSize.sizeLabel(), savedSize.sizeSystem(), BigDecimal.ONE, Map.of("bust", 92))),
-            null
+            null, Map.of("weekend dress", new SellerService.ProductDetails(null, "testbrand.example/weekend-dress"))
         ));
 
         assertThat(stored.get().sizeLabel()).isEqualTo(system + " 10");
@@ -144,12 +148,15 @@ class SellerServiceTest {
         var withoutSystem = service.updateCategory(seller, created.id(), new SellerService.SaveChartCommand(
             "WOMEN", "dresses", "Updated midi dress", null, List.of(), List.of("bust"), "bust", null, "cm", "BODY",
             List.of(new SellerService.SizeInput(catalogId, "M", " ", BigDecimal.ONE, Map.of("bust", 92))),
-            null
+            null, null
         ));
         assertThat(stored.get().sizeLabel()).isEqualTo("M");
         assertThat(stored.get().rawData()).containsEntry("sizeLabels", "M");
         assertThat(withoutSystem.sizes().get(0).sizeSystem()).isNull();
         assertThat(withoutSystem.productNames()).containsExactly("Updated midi dress", "Weekend dress");
+        assertThat(withoutSystem.productDetails()).containsExactlyEntriesOf(Map.of(
+            "Weekend dress", new SellerService.ProductDetails(null, "https://testbrand.example/weekend-dress")
+        ));
     }
 
     @ParameterizedTest
@@ -157,7 +164,7 @@ class SellerServiceTest {
     void rejectsUnavailableMensCategories(String category) {
         assertThatThrownBy(() -> service.createCategory(seller(), new SellerService.SaveChartCommand(
             "MEN", category, null, List.of("Product"), List.of(), List.of("waist"), "waist", null, "cm", "BODY",
-            List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("waist", 86))), null
+            List.of(new SellerService.SizeInput(null, "M", null, BigDecimal.ONE, Map.of("waist", 86))), null, null
         ))).isInstanceOf(ApiException.class).hasMessage("Select a fixed category for this department.");
         verifyNoInteractions(repository);
     }

@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 
 import { AppLogo } from '@/components/app-logo';
 import { useAuth } from '@/context/auth-context';
+import { customerDestination } from '@/lib/auth-flow';
 
 /* ─────────────────────────────────────────────
    Fonts + CSS
@@ -280,7 +281,7 @@ export function CustomerRoute() {
   const location = useLocation();
 
   if (loading) return <GuardLoading variant="profile" />;
-  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   if (user.role === 'seller') return <Navigate to="/seller/dashboard" replace />;
   if (isAdminRole(user.role)) return <Navigate to="/admin" replace />;
   return <Outlet />;
@@ -311,10 +312,11 @@ export function AdminRoute() {
 
 export function PublicOnlyRoute() {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) return <GuardLoading variant="auth" />;
   if (user) {
-    const destination = isAdminRole(user.role) ? '/admin' : user.role === 'seller' ? '/seller/dashboard' : '/app/home';
+    const destination = isAdminRole(user.role) ? '/admin' : user.role === 'seller' ? '/seller/dashboard' : customerDestination(location.state);
     return <Navigate to={destination} replace />;
   }
   return <Outlet />;

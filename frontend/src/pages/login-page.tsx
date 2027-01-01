@@ -5,6 +5,7 @@ import loginFigures from '@/assets/images/loginfigures.png';
 import { AppLogo } from '@/components/app-logo';
 import { apiRequest } from '@/lib/api-client';
 import { signInWithPhonePassword } from '@/lib/auth-api';
+import { customerDestination } from '@/lib/auth-flow';
 import {
   DEFAULT_PHONE_COUNTRY_CODE,
   getSriLankaLocalPhoneInput,
@@ -631,6 +632,7 @@ const getLoginErrorMessage = (error: unknown) => {
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const from = customerDestination(location.state);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [password,    setPassword]    = useState('');
   const [showPw,      setShowPw]      = useState(false);
@@ -665,7 +667,7 @@ export function LoginPage() {
     try {
       setLoading(true);
       await signInWithPhonePassword(normalizedPhone, password);
-      navigate('/app/home', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(getLoginErrorMessage(err));
       setErrorKey(k => k + 1);
@@ -781,7 +783,7 @@ export function LoginPage() {
               </div>
 
               <div className="lp-forgot-password">
-                <Link to="/auth/forgot-password">Forgot password?</Link>
+                <Link to="/auth/forgot-password" state={{ from }}>Forgot password?</Link>
               </div>
 
               {/* Error */}
@@ -809,7 +811,7 @@ export function LoginPage() {
           {/* Footer */}
           <p className="lp-auth-footer-text">
             New to MatchMySize?{' '}
-            <Link to="/auth/register">Create an account</Link>
+            <Link to="/auth/register" state={{ from }}>Create an account</Link>
           </p>
 
           <p className="lp-auth-footer-text" style={{ marginTop: 8 }}>

@@ -7,12 +7,14 @@ import java.util.UUID;
 
 import com.matchmysize.identity.application.IdentityService;
 import com.matchmysize.seller.application.SellerService;
+import com.matchmysize.seller.application.SellerService.ProductDetails;
 import com.matchmysize.seller.application.SellerService.SaveChartCommand;
 import com.matchmysize.seller.application.SellerService.SizeInput;
 import com.matchmysize.shared.api.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,7 +65,8 @@ public class SellerController {
         @NotBlank String unit,
         @NotBlank String measurementBasis,
         @NotEmpty List<@Valid SizeRowRequest> sizes,
-        @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}") String, @NotBlank @Size(max = 60) String> customMeasurements
+        @Size(max = 24) Map<@Pattern(regexp = "custom_[a-f0-9]{32}") String, @NotBlank @Size(max = 60) String> customMeasurements,
+        @Size(max = 12) Map<@NotBlank @Size(max = 160) String, @NotNull @Valid ProductDetails> productDetails
     ) {}
 
     private final IdentityService identities;
@@ -158,7 +161,8 @@ public class SellerController {
                 size.sizeKey(),
                 size.measurements()
             )).toList(),
-            request.customMeasurements()
+            request.customMeasurements(),
+            request.productDetails()
         );
     }
 }

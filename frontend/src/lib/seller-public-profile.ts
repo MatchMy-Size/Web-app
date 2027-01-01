@@ -1,6 +1,7 @@
 import { apiRequest } from '@/lib/api-client';
 
 export type SellerPublicProfile = {
+  publicBrandKey?: string;
   uid: string;
   businessName: string;
   displayName: string;
